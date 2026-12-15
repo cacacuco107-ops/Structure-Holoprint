@@ -1585,6 +1585,7 @@ const id = () => crypto.randomUUID();
 C.buildMcpack = (st, o) => {
   const manifest = {
     format_version: 2,
+    metadata: { product_type: 'addon' },
     header: { name: o.name, description: 'Toca un armor stand para mover y construir.', uuid: id(), version: [1, 0, 0], min_engine_version: [1, 21, 90] },
     modules: [{ type: 'script', language: 'javascript', entry: 'scripts/main.js', uuid: id(), version: [1, 0, 0] }],
     dependencies: [
@@ -1597,6 +1598,12 @@ C.buildMcpack = (st, o) => {
     { name: 'structures/holo/build.mcstructure', data: st.raw || writeStructure(st) },
     { name: 'scripts/main.js', data: enc.encode(`const SX=${st.sx}, SY=${st.sy}, SZ=${st.sz};\n` + MOD) },
   ];
+  const px = new Uint8Array(64 * 64 * 4);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    const e = x < 4 || y < 4 || x > 59 || y > 59;
+    px.set([e ? 190 : 40 + y, e ? 120 : 30, e ? 230 : 120 + x, 255], (y * 64 + x) * 4);
+  }
+  files.push({ name: 'pack_icon.png', data: C.makePNG(64, 64, px) });
   return { files, zip: C.makeZip(files) };
 };
 C.writeStructure = writeStructure;
