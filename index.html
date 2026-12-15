@@ -1508,11 +1508,20 @@ function writeStructure(st) {
 
 // Código que corre dentro de Minecraft.
 const MOD = `
-import { world, system } from '@minecraft/server';
+import { world, system, StructureRotation } from '@minecraft/server';
 import { ActionFormData } from '@minecraft/server-ui';
 
 const vistas = new Map();
 const PASOS = [1, 5, 10];
+const ROTS = [StructureRotation.None, StructureRotation.Rotate90, StructureRotation.Rotate180, StructureRotation.Rotate270];
+
+// Celda (x, z) de la estructura despues de girarla r x 90 grados alrededor de su esquina.
+function celda(r, x, z) { return r === 0 ? [x, z] : r === 1 ? [-z - 1, x] : r === 2 ? [-x - 1, -z - 1] : [z, -x - 1]; }
+// Esquina minima y tamano de la zona con bloques ya girada.
+function caja(r) {
+  const p = [[OX, OZ], [OX + SX - 1, OZ], [OX, OZ + SZ - 1], [OX + SX - 1, OZ + SZ - 1]].map((c) => celda(r, c[0], c[1]));
+  return { mx: Math.min(...p.map((c) => c[0])), mz: Math.min(...p.map((c) => c[1])), w: r % 2 ? SZ : SX, d: r % 2 ? SX : SZ };
+}
 
 function frente(p) {
   const v = p.getViewDirection();
@@ -1521,11 +1530,11 @@ function frente(p) {
 
 function nueva(stand) {
   const l = stand.location;
-  return { stand, x: Math.floor(l.x), y: Math.floor(l.y), z: Math.floor(l.z), paso: 0, dim: stand.dimension };
+  return { stand, x: Math.floor(l.x), y: Math.floor(l.y), z: Math.floor(l.z), paso: 0, rot: 0, dim: stand.dimension };
 }
 
 function dibujar(v) {
-  const t = [SX, SY, SZ], o = [v.x, v.y, v.z];
+  const c = caja(v.rot), t = [c.w, SY, c.d], o = [v.x, v.y, v.z];
   const salto = Math.max(1, Math.ceil(Math.max(SX, SY, SZ) / 24));
   for (let eje = 0; eje < 3; eje++) {
     const a = (eje + 1) % 3, b = (eje + 2) % 3;
@@ -1550,23 +1559,26 @@ async function menu(p) {
   const n = PASOS[v.paso];
   const res = await new ActionFormData()
     .title('Mover estructura')
-    .body('Esquina de inicio: ' + v.x + ', ' + v.y + ', ' + v.z + '. Tamaño: ' + SX + ' x ' + SY + ' x ' + SZ + '. Ajusta la posición y elige CONSTRUIR para colocar los bloques reales.')
+    .body('Esquina de inicio: ' + v.x + ', ' + v.y + ', ' + v.z + '. Tamaño: ' + caja(v.rot).w + ' x ' + SY + ' x ' + caja(v.rot).d + '. Giro: ' + (v.rot * 90) + '°. Ajusta la posición y elige CONSTRUIR para colocar los bloques reales.')
     .button('Adelante').button('Atrás').button('Izquierda').button('Derecha')
     .button('Subir').button('Bajar').button('Paso: ' + n)
+    .button('Rotar 90° (ahora ' + (v.rot * 90) + '°)')
     .button('CONSTRUIR').button('Quitar holograma y soporte')
     .show(p);
   if (res.canceled) return;
   const s = res.selection, f = frente(p);
-  if (s === 7) {
+  if (s === 8) {
     try {
-      world.structureManager.place('holo:build', v.dim, { x: v.x - OX, y: v.y - OY, z: v.z - OZ });
+      const c = caja(v.rot);
+      world.structureManager.place('holo:build', v.dim, { x: v.x - c.mx, y: v.y - OY, z: v.z - c.mz }, { rotation: ROTS[v.rot] });
       quitar(p.id, v);
       p.sendMessage('§a¡Construcción colocada correctamente!');
     } catch (e) { p.sendMessage('§cNo se pudo construir. Comprueba que el paquete de comportamiento esté activo, que la zona esté cargada y que tengas espacio. ' + e); system.runTimeout(() => menu(p), 4); }
     return;
   }
-  if (s === 8) { quitar(p.id, v); return; }
+  if (s === 9) { quitar(p.id, v); return; }
   if (s === 6) v.paso = (v.paso + 1) % PASOS.length;
+  else if (s === 7) { v.rot = (v.rot + 1) % 4; dibujar(v); }
   else {
     const d = [[f.x, 0, f.z], [-f.x, 0, -f.z], [f.z, 0, -f.x], [-f.z, 0, f.x], [0, 1, 0], [0, -1, 0]][s];
     v.x += d[0] * n; v.y += d[1] * n; v.z += d[2] * n;
