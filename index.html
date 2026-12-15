@@ -846,7 +846,7 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
       },
     };
 
-    const ver = Math.floor(Date.now() / 60000) % 2000000000;
+    const ver = 0; // versión fija y pequeña: números enormes hacen que Minecraft rechace el manifiesto
     const manifest = {
       format_version: 2,
       header: {
