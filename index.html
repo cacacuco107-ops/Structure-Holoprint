@@ -1521,13 +1521,19 @@ function celda(r, x, z) { return r === 0 ? [x, z] : r === 1 ? [-z - 1, x] : r ==
 const CAL = {};
 // Esquina minima y tamano de la zona con bloques ya girada.
 function caja(r) {
-  const c = CAL[r] || { rr: r, tx: 0, tz: 0 };
+  let c = CAL[r];
+  if (!c) {
+    // Sin medir: la esquina de la caja completa ya girada queda en el punto donde se coloca.
+    const f = [[0, 0], [FX - 1, 0], [0, FZ - 1], [FX - 1, FZ - 1]].map((q) => celda(r, q[0], q[1]));
+    c = { rr: r, tx: -Math.min(...f.map((q) => q[0])), tz: -Math.min(...f.map((q) => q[1])) };
+  }
   const p = [[OX, OZ], [OX + SX - 1, OZ], [OX, OZ + SZ - 1], [OX + SX - 1, OZ + SZ - 1]].map((q) => celda(c.rr, q[0], q[1]));
   return { mx: Math.min(...p.map((q) => q[0])) + c.tx, mz: Math.min(...p.map((q) => q[1])) + c.tz, w: r % 2 ? SZ : SX, d: r % 2 ? SX : SZ };
 }
 // Mide donde cae de verdad una estructura girada: usa dos bloques marcadores en el cielo, los gira y los busca.
 function calibrar(dim, v, r) {
   if (r === 0 || CAL[r]) return true;
+  if (FX > 48 || FZ > 48) return false;
   const sm = world.structureManager;
   const H = dim.heightRange.max - 2, bx = v.x, bz = v.z;
   if (dim.id !== 'minecraft:overworld' && dim.id !== 'minecraft:the_end') return false;
@@ -1623,7 +1629,7 @@ async function menu(p) {
   if (s === 6) v.paso = (v.paso + 1) % PASOS.length;
   else if (s === 7) {
     v.rot = (v.rot + 1) % 4;
-    if (!calibrar(v.dim, v, v.rot)) p.sendMessage('§eNo pude medir el giro en esta dimensión o tamaño; la estructura puede salir corrida. Revisa la caja de partículas y ajusta con las flechas.');
+    calibrar(v.dim, v, v.rot);
     dibujar(v);
   }
   else {
