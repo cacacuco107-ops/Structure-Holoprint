@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -93,7 +92,6 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
 <div class="three"><input type="number" id="x2" aria-label="X2" placeholder="X"><input type="number" id="y2" aria-label="Y2" placeholder="Y"><input type="number" id="z2" aria-label="Z2" placeholder="Z"></div>
 <label class="lbl" for="dim">Dimensión</label>
 <select class="pick" id="dim"><option value="0">Mundo normal</option><option value="1">Nether</option><option value="2">End</option></select>
-<label class="lbl"><input type="checkbox" id="noterr"> Ignorar pasto, tierra y plantas del terreno</label>
 <button class="btn" id="useArea" style="margin-top:10px">Usar esta zona</button>
 </div>
 </main>
@@ -1342,8 +1340,7 @@ $('useArea').onclick=async()=>{
   const b=$('useArea');b.disabled=true;
   try{
     const s=await world.area(v.slice(0,3),v.slice(3),+$('dim').value,(i,n)=>{b.textContent=`Buscando bloques… ${i} de ${n}`;});
-    ignored=$('noterr').checked?TERRAIN:[];
-    if(ignored.length){const air=new Set(TERRAIN);for(let i=0;i<s.indices.length;i++)if(air.has(s.names[s.indices[i]]))s.indices[i]=0;}
+    ignored=[];
     use(s,source);
   }catch(e){setErr(e.message);$('err').scrollIntoView();}
   b.disabled=false;b.textContent='Usar esta zona';
@@ -1562,7 +1559,7 @@ async function menu(p) {
   const s = res.selection, f = frente(p);
   if (s === 7) {
     try {
-      world.structureManager.place('holo:build', v.dim, { x: v.x, y: v.y, z: v.z });
+      world.structureManager.place('holo:build', v.dim, { x: v.x - OX, y: v.y - OY, z: v.z - OZ });
       quitar(p.id, v);
       p.sendMessage('§a¡Construcción colocada correctamente!');
     } catch (e) { p.sendMessage('§cNo se pudo construir. Comprueba que el paquete de comportamiento esté activo, que la zona esté cargada y que tengas espacio. ' + e); system.runTimeout(() => menu(p), 4); }
@@ -1606,6 +1603,20 @@ system.runInterval(() => { for (const v of vistas.values()) dibujar(v); }, 20);
 const id = () => crypto.randomUUID();
 
 C.buildMcpack = (st, o) => {
+  // Caja que ocupan los bloques reales (sin el aire sobrante de la estructura guardada).
+  const bb = (() => {
+    let mx = 1e9, my = 1e9, mz = 1e9, Mx = -1, My = -1, Mz = -1;
+    const full = (layer, i) => { const k = layer ? layer[i] : -1; const n = k >= 0 ? st.names[k] : 'minecraft:air'; return n !== 'minecraft:air' && n !== 'minecraft:structure_void'; };
+    for (let x = 0; x < st.sx; x++) for (let y = 0; y < st.sy; y++) for (let z = 0; z < st.sz; z++) {
+      const i = (x * st.sy + y) * st.sz + z;
+      if (full(st.indices, i) || full(st.water, i)) {
+        if (x < mx) mx = x; if (y < my) my = y; if (z < mz) mz = z;
+        if (x > Mx) Mx = x; if (y > My) My = y; if (z > Mz) Mz = z;
+      }
+    }
+    if (Mx < 0) return { mx: 0, my: 0, mz: 0, sx: st.sx, sy: st.sy, sz: st.sz };
+    return { mx, my, mz, sx: Mx - mx + 1, sy: My - my + 1, sz: Mz - mz + 1 };
+  })();
   // Un solo paquete de comportamiento: la estructura real y el menú para colocarla. Sin holograma.
   const manifest = {
     format_version: 2,
@@ -1620,7 +1631,7 @@ C.buildMcpack = (st, o) => {
   const files = [
     { name: 'manifest.json', data: enc.encode(JSON.stringify(manifest)) },
     { name: 'structures/holo/build.mcstructure', data: st.raw || writeStructure(st) },
-    { name: 'scripts/main.js', data: enc.encode(`const SX=${st.sx}, SY=${st.sy}, SZ=${st.sz};\n` + MOD) },
+    { name: 'scripts/main.js', data: enc.encode(`const SX=${bb.sx}, SY=${bb.sy}, SZ=${bb.sz}, OX=${bb.mx}, OY=${bb.my}, OZ=${bb.mz};\n` + MOD) },
   ];
   const px = new Uint8Array(64 * 64 * 4);
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
@@ -1649,7 +1660,6 @@ q('.lim').innerHTML = ['Haz una copia del mundo antes: no hay botón de deshacer
   'Está sin probar dentro del juego.'].map((t) => `<li>${t}</li>`).join('');
 })();
 </script>
-
 
 </body>
 </html>
