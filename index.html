@@ -1444,5 +1444,178 @@ btn.onclick=async()=>{
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
+<script>
+// Constructor Bedrock: cambia el holograma por un pack que coloca los bloques de verdad.
+(function () {
+'use strict';
+const C = globalThis.HoloCore;
+const enc = new TextEncoder();
+
+// Guarda los bytes originales de .mcstructure y estructuras guardadas (copia exacta).
+const parse = C.parseStructure;
+C.parseStructure = (u8) => Object.assign(parse(u8), { raw: u8 });
+
+// Escribe un .mcstructure para las zonas elegidas por coordenadas.
+function writeStructure(st) {
+  const out = [];
+  const u8 = (v) => out.push(v & 255);
+  const i16 = (v) => { u8(v); u8(v >> 8); };
+  const i32 = (v) => { i16(v); i16(v >> 16); };
+  const str = (s) => { const b = enc.encode(s); i16(b.length); b.forEach(u8); };
+  const tag = (t, n) => { u8(t); str(n); };
+  const list = (n, type, len) => { tag(9, n); u8(type); i32(len); };
+  const end = () => u8(0);
+  tag(10, '');
+  tag(3, 'format_version'); i32(1);
+  list('size', 3, 3); [st.sx, st.sy, st.sz].forEach(i32);
+  tag(10, 'structure');
+  list('block_indices', 9, 2);
+  for (const layer of [st.indices, st.water]) {
+    u8(3); i32(st.indices.length);
+    for (let i = 0; i < st.indices.length; i++) {
+      const k = layer ? layer[i] : -1;
+      i32(k < 0 || st.names[k] === 'minecraft:air' ? -1 : k); // el aire no borra nada
+    }
+  }
+  list('entities', 0, 0);
+  tag(10, 'palette'); tag(10, 'default');
+  list('block_palette', 10, st.names.length);
+  st.names.forEach((name, i) => {
+    tag(8, 'name'); str(name);
+    tag(10, 'states');
+    for (const [k, v] of Object.entries(st.states[i] || {})) {
+      if (typeof v === 'string') { tag(8, k); str(v); }
+      else if (k.endsWith('_bit')) { tag(1, k); u8(v); }
+      else { tag(3, k); i32(v); }
+    }
+    end();
+    tag(3, 'version'); i32(18168833);
+    end();
+  });
+  tag(10, 'block_position_data'); end();
+  end(); end(); // default, palette
+  end(); // structure
+  list('structure_world_origin', 3, 3); [0, 0, 0].forEach(i32);
+  end();
+  return new Uint8Array(out);
+}
+
+// Código que corre dentro de Minecraft.
+const MOD = `
+import { world, system } from '@minecraft/server';
+import { ActionFormData } from '@minecraft/server-ui';
+
+const vistas = new Map();
+const PASOS = [1, 5, 10];
+
+function frente(p) {
+  const v = p.getViewDirection();
+  return Math.abs(v.x) > Math.abs(v.z) ? { x: Math.sign(v.x), z: 0 } : { x: 0, z: Math.sign(v.z) || 1 };
+}
+
+function nueva(stand) {
+  const l = stand.location;
+  return { x: Math.floor(l.x), y: Math.floor(l.y), z: Math.floor(l.z), paso: 0, dim: stand.dimension };
+}
+
+function dibujar(v) {
+  const t = [SX, SY, SZ], o = [v.x, v.y, v.z];
+  const salto = Math.max(1, Math.ceil(Math.max(SX, SY, SZ) / 24));
+  for (let eje = 0; eje < 3; eje++) {
+    const a = (eje + 1) % 3, b = (eje + 2) % 3;
+    for (const i of [0, t[a]]) for (const j of [0, t[b]]) {
+      for (let k = 0; k <= t[eje]; k = k < t[eje] ? Math.min(k + salto, t[eje]) : k + 1) {
+        const q = [0, 0, 0];
+        q[eje] = o[eje] + k; q[a] = o[a] + i; q[b] = o[b] + j;
+        try { v.dim.spawnParticle('minecraft:endrod', { x: q[0], y: q[1], z: q[2] }); } catch (e) {}
+      }
+    }
+  }
+}
+
+async function menu(p) {
+  const v = vistas.get(p.id);
+  if (!v) return;
+  const n = PASOS[v.paso];
+  const res = await new ActionFormData()
+    .title('Mover estructura')
+    .body('Esquina: ' + v.x + ', ' + v.y + ', ' + v.z + '. Tamaño: ' + SX + ' x ' + SY + ' x ' + SZ)
+    .button('Adelante').button('Atrás').button('Izquierda').button('Derecha')
+    .button('Subir').button('Bajar').button('Paso: ' + n)
+    .button('CONSTRUIR').button('Quitar vista previa')
+    .show(p);
+  if (res.canceled) return;
+  const s = res.selection, f = frente(p);
+  if (s === 7) {
+    try {
+      world.structureManager.place('holo:build', v.dim, { x: v.x, y: v.y, z: v.z });
+      vistas.delete(p.id);
+      p.sendMessage('Estructura construida.');
+    } catch (e) { p.sendMessage('No se pudo construir. Acércate a la zona. ' + e); }
+    return;
+  }
+  if (s === 8) { vistas.delete(p.id); return; }
+  if (s === 6) v.paso = (v.paso + 1) % PASOS.length;
+  else {
+    const d = [[f.x, 0, f.z], [-f.x, 0, -f.z], [f.z, 0, -f.x], [-f.z, 0, f.x], [0, 1, 0], [0, -1, 0]][s];
+    v.x += d[0] * n; v.y += d[1] * n; v.z += d[2] * n;
+    dibujar(v);
+  }
+  system.runTimeout(() => menu(p), 4);
+}
+
+world.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
+  const p = ev.player, stand = ev.target;
+  if (stand.typeId !== 'minecraft:armor_stand' || p.isSneaking) return;
+  ev.cancel = true;
+  system.run(() => {
+    let v = vistas.get(p.id);
+    if (!v || v.dim.id !== stand.dimension.id) { v = nueva(stand); vistas.set(p.id, v); dibujar(v); }
+    menu(p);
+  });
+});
+world.afterEvents.playerSpawn.subscribe((ev) => {
+  if (ev.initialSpawn) ev.player.sendMessage('Pon un armor stand en la esquina y tócalo.');
+});
+system.runInterval(() => { for (const v of vistas.values()) dibujar(v); }, 20);
+`;
+
+const id = () => crypto.randomUUID();
+
+C.buildMcpack = (st, o) => {
+  const manifest = {
+    format_version: 2,
+    header: { name: o.name, description: 'Toca un armor stand para mover y construir.', uuid: id(), version: [1, 0, 0], min_engine_version: [1, 21, 90] },
+    modules: [{ type: 'script', language: 'javascript', entry: 'scripts/main.js', uuid: id(), version: [1, 0, 0] }],
+    dependencies: [
+      { module_name: '@minecraft/server', version: '2.0.0' },
+      { module_name: '@minecraft/server-ui', version: '2.0.0' },
+    ],
+  };
+  const files = [
+    { name: 'manifest.json', data: enc.encode(JSON.stringify(manifest)) },
+    { name: 'structures/holo/build.mcstructure', data: st.raw || writeStructure(st) },
+    { name: 'scripts/main.js', data: enc.encode(`const SX=${st.sx}, SY=${st.sy}, SZ=${st.sz};\n` + MOD) },
+  ];
+  return { files, zip: C.makeZip(files) };
+};
+C.writeStructure = writeStructure;
+
+// Ajusta los textos de la página.
+if (typeof document === 'undefined') return;
+const q = (s) => document.querySelector(s);
+document.title = q('h1').textContent = 'Constructor Bedrock';
+q('.sub').textContent = 'Sube tu construcción y te doy un pack que la construye en tu mundo.';
+q('main ol').innerHTML = ['Exporta tu mundo (.mcworld) y súbelo aquí.', 'Elige la construcción y descarga el pack.',
+  'Activa el pack en "Paquetes de comportamiento" de tu mundo.', 'Pon un armor stand en la esquina donde la quieres y tócalo.',
+  'Mueve el contorno con los botones y toca CONSTRUIR.'].map((t) => `<li>${t}</li>`).join('');
+['op', 'sc'].forEach((i) => { document.getElementById(i).closest('.row').hidden = true; });
+q('#m3 .card .hint').textContent = 'Dentro del juego mueves la estructura antes de construirla.';
+q('.lim').innerHTML = ['Haz una copia del mundo antes: no hay botón de deshacer.',
+  'El pack desactiva los logros del mundo.',
+  'Por coordenadas no se copian el contenido de cofres ni el texto de carteles. Con Structure Block sí.',
+  'En estructuras grandes, quédate cerca al construir.'].map((t) => `<li>${t}</li>`).join('');
+})();
+</script>
 </body>
 </html>
