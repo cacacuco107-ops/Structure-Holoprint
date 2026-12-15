@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cacacuco107-ops.github.io/Structure-Holoprint/sitemap.xml
