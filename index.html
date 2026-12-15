@@ -1371,6 +1371,7 @@ function refresh(){
   if(col.blocks.length>25000){w.textContent='Es una estructura muy grande y puede ir lenta en el juego. Conviene dividirla en partes.';w.hidden=false;}else w.hidden=true;
   showMaterials();
   draw();
+  HoloCore.cargarTexturas(lastPalette.map(p=>p.name)).then(draw);
 }
 
 function draw(){
@@ -1399,7 +1400,21 @@ function draw(){
     poly(shade(rgb,.78,a),[[x,y+1,z+1],[x+1,y+1,z+1],[x+1,y,z+1],[x,y,z+1]]);
     poly(shade(rgb,.6,a),[[x+1,y+1,z],[x+1,y+1,z+1],[x+1,y,z+1],[x+1,y,z]]);
   };
-  for(const it of items)cube(lastPalette[it.c].rgb,1,it.rx,it.y,it.rz);
+  g.imageSmoothingEnabled=false;
+  const face=(img,a,b,c,dark)=>{ // esquina superior izquierda, superior derecha, inferior izquierda
+    const A=P(...a),B=P(...b),C=P(...c);
+    g.save();g.transform((B[0]-A[0])/16,(B[1]-A[1])/16,(C[0]-A[0])/16,(C[1]-A[1])/16,A[0],A[1]);
+    g.drawImage(img,0,0,16.2,16.2);
+    if(dark){g.fillStyle=`rgba(0,0,0,${dark})`;g.fillRect(0,0,16.2,16.2);}
+    g.restore();
+  };
+  for(const it of items){
+    const p=lastPalette[it.c],t=HoloCore.tex&&HoloCore.tex.get(p.name),x=it.rx,y=it.y,z=it.rz;
+    if(!t){cube(p.rgb,1,x,y,z);continue;}
+    face(t.up,[x,y+1,z],[x+1,y+1,z],[x,y+1,z+1],0);
+    face(t.south,[x,y+1,z+1],[x+1,y+1,z+1],[x,y,z+1],.2);
+    face(t.east,[x+1,y+1,z+1],[x+1,y+1,z],[x+1,y,z+1],.38);
+  }
 }
 window.addEventListener('resize',draw);
 
@@ -1418,7 +1433,7 @@ $('go').onclick=async()=>{
   try{
     await new Promise(r=>setTimeout(r,30));
     const o=opts();o.mat=HoloCore.materialList(st,ignored);
-    const pack=HoloCore.buildMcpack(st,o);
+    const pack=await HoloCore.buildMcpack(st,o);
     offerLink(new Blob([pack.zip],{type:'application/octet-stream'}),safeName(o.name)+'.mcaddon');
     $('fb').click();
     msg.className='msg okc';msg.textContent='Listo. Si no se descargó, toca el enlace de abajo.';
@@ -1654,6 +1669,141 @@ q('.lim').innerHTML = ['Haz una copia del mundo antes: no hay botón de deshacer
   'El pack desactiva los logros del mundo.',
   'Por coordenadas no se copian el contenido de cofres ni el texto de carteles. Con Structure Block sí.',
   'En estructuras grandes, quédate cerca al construir.'].map((t) => `<li>${t}</li>`).join('');
+})();
+</script>
+<script>
+// Texturas reales: se bajan de las muestras oficiales de Mojang.
+(function () {
+'use strict';
+const C = globalThis.HoloCore;
+const BASE = 'https://raw.githubusercontent.com/Mojang/bedrock-samples/main/resource_pack/';
+const CARAS = ['up', 'down', 'north', 'south', 'east', 'west'];
+C.tex = new Map();
+let datos = null;
+const imagenes = new Map();
+
+async function json(ruta) {
+  const r = await fetch(BASE + ruta);
+  if (!r.ok) throw new Error('sin ' + ruta);
+  return JSON.parse((await r.text()).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''));
+}
+function lienzo(n) { const c = document.createElement('canvas'); c.width = c.height = n; return c; }
+
+// Varias texturas de Minecraft (hojas, pasto) vienen en formato TGA.
+function tga(u) {
+  const w = u[12] | (u[13] << 8), h = u[14] | (u[15] << 8), bytes = u[16] / 8, rle = u[2] === 10;
+  if ((u[2] !== 2 && !rle) || bytes < 3) throw new Error('TGA');
+  const px = new Uint8ClampedArray(w * h * 4);
+  let p = 18 + u[0], i = 0;
+  const poner = () => {
+    const y = u[17] & 32 ? Math.floor(i / w) : h - 1 - Math.floor(i / w), k = (y * w + (i % w)) * 4;
+    px[k] = u[p + 2]; px[k + 1] = u[p + 1]; px[k + 2] = u[p]; px[k + 3] = bytes === 4 ? u[p + 3] : 255; i++;
+  };
+  while (i < w * h) {
+    if (!rle) { poner(); p += bytes; continue; }
+    const c = u[p++], n = (c & 127) + 1;
+    for (let j = 0; j < n; j++) { poner(); if (!(c & 128)) p += bytes; }
+    if (c & 128) p += bytes;
+  }
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  out.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
+  return out;
+}
+
+function imagen(ruta) {
+  if (!imagenes.has(ruta)) imagenes.set(ruta, (async () => {
+    let r = await fetch(BASE + ruta + '.png');
+    if (r.ok) return createImageBitmap(await r.blob());
+    r = await fetch(BASE + ruta + '.tga');
+    return r.ok ? tga(new Uint8Array(await r.arrayBuffer())) : null;
+  })().catch(() => null));
+  return imagenes.get(ruta);
+}
+
+function tenir(c, color, lateral) {
+  const g = c.getContext('2d'), d = g.getImageData(0, 0, 16, 16), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (!lateral || p[i + 3]) for (let k = 0; k < 3; k++) p[i + k] = p[i + k] * color[k] / 255;
+    if (lateral) p[i + 3] = 255; // en el costado del pasto, el alfa marca qué se tiñe
+  }
+  g.putImageData(d, 0, 0);
+}
+
+async function bloque(nombre) {
+  const n = nombre.replace('minecraft:', '');
+  const def = datos.bloques[n] || (n === 'grass_block' && datos.bloques.grass);
+  if (!def || !def.textures) return null;
+  const t = def.textures, out = {};
+  for (const cara of CARAS) {
+    const vertical = cara === 'up' || cara === 'down';
+    const clave = typeof t === 'string' ? t : t[cara] || (vertical ? t.side : t.side || t.north) || t.up;
+    let e = datos.terreno[clave] && datos.terreno[clave].textures;
+    if (Array.isArray(e)) e = e[0];
+    if (e && typeof e === 'object') e = e.path;
+    const img = e && await imagen(e);
+    if (!img) return null;
+    const c = lienzo(16), g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, 0, 0, img.width, img.width, 0, 0, 16, 16);
+    if (/water/.test(n)) tenir(c, [63, 118, 228]);
+    else if (n === 'grass_block') { if (cara === 'up') tenir(c, [121, 192, 90]); else if (cara !== 'down') tenir(c, [121, 192, 90], true); }
+    else if ((/leaves/.test(n) && !/cherry|azalea|pale/.test(n)) || /^(vine|short_grass|tall_grass|fern|large_fern)$/.test(n)) tenir(c, [100, 170, 60]);
+    c.clave = e + (/leaves|grass|water|vine|fern/.test(n) ? n + cara : '');
+    out[cara] = c;
+  }
+  return out;
+}
+
+C.cargarTexturas = async (nombres) => {
+  try {
+    if (!datos) {
+      const [b, t] = await Promise.all([json('blocks.json'), json('textures/terrain_texture.json')]);
+      datos = { bloques: b, terreno: t.texture_data };
+    }
+    for (const n of nombres) if (!C.tex.get(n)) C.tex.set(n, await bloque(n).catch(() => null));
+  } catch (e) { /* sin internet: se usan colores */ }
+};
+
+// Cambia los colores del holograma por las texturas.
+const base = C.buildMcpack;
+C.buildMcpack = async (st, o) => {
+  const col = C.collect(st);
+  await C.cargarTexturas(col.palette.map((p) => p.name));
+  const pack = base(st, o);
+  const fGeo = pack.files.find((f) => f.name.endsWith('holo_lite.geo.json'));
+  const fPal = pack.files.find((f) => f.name.endsWith('palette.png'));
+  const lista = [], indice = new Map();
+  const meter = (clave, img) => {
+    if (!indice.has(clave)) { indice.set(clave, lista.length); lista.push(img); }
+    return indice.get(clave);
+  };
+  const porTipo = col.palette.map((p) => {
+    const t = C.tex.get(p.name), r = {};
+    for (const cara of CARAS) r[cara] = t ? meter(t[cara].clave, t[cara]) : meter('color ' + p.name, p.rgb);
+    return r;
+  });
+  let lado = 1;
+  while (lado * lado < lista.length) lado *= 2;
+  const atlas = lienzo(lado * 16), g = atlas.getContext('2d');
+  g.globalAlpha = o.opacity;
+  lista.forEach((img, i) => {
+    const x = (i % lado) * 16, y = Math.floor(i / lado) * 16;
+    if (Array.isArray(img)) { g.fillStyle = `rgb(${img.join(',')})`; g.fillRect(x, y, 16, 16); } else g.drawImage(img, x, y);
+  });
+  const geo = JSON.parse(new TextDecoder().decode(fGeo.data));
+  const m = geo['minecraft:geometry'][0];
+  m.description.texture_width = m.description.texture_height = lado * 16;
+  m.bones[0].cubes.forEach((cubo, i) => {
+    for (const cara in cubo.uv) {
+      const k = porTipo[col.blocks[i].c][cara];
+      cubo.uv[cara] = { uv: [(k % lado) * 16, Math.floor(k / lado) * 16], uv_size: [16, 16] };
+    }
+  });
+  fGeo.data = new TextEncoder().encode(JSON.stringify(geo));
+  const blob = await new Promise((ok) => atlas.toBlob(ok, 'image/png'));
+  fPal.data = new Uint8Array(await blob.arrayBuffer());
+  return { files: pack.files, zip: C.makeZip(pack.files) };
+};
 })();
 </script>
 </body>
