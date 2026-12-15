@@ -151,7 +151,7 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
 <h2>Importante</h2>
 <ul class="lim" style="margin:0;padding-left:18px">
 <li>Abre el archivo <code>.mcpack</code> descargado para importarlo en Minecraft. Es un solo resource pack, como el de HoloPrint: no necesita scripts ni experimentos.</li>
-<li>En pantallas táctiles aparece arriba, junto a los botones del menú, un botón con una cruz. Tócalo para abrir las flechas (adelante, atrás, izquierda, derecha, arriba, abajo). Se mueve hacia donde miras y, si mantienes apretado, se repite.</li>
+<li>En pantallas táctiles aparece arriba, junto a los botones del menú, un botón con una cruz. Tócalo para abrir las flechas (adelante, atrás, izquierda, derecha, arriba, abajo). Se mueve hacia donde miras y, si mantienes apretado, se repite. A la izquierda de la cruz hay otro botón (tres rayas) que abre la lista de materiales, con scroll.</li>
 <li>Pon el armor stand mirando al norte, en la esquina de la construcción (la de menor X y menor Z). Si no cae exacto, ajústalo con los botones.</li>
 <li>Al activar el mod en un mundo, los logros de ese mundo se desactivan. Haz una copia del mundo antes.</li>
 <li>La lista de materiales sale dentro del juego. Cuenta lo colocado y lo guardado en cofres y marcos. No cuenta mobs, soportes para armadura ni cuadros. Si un nombre sale en inglés, es el nombre interno del bloque.</li>
@@ -625,6 +625,15 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
     return makePNG(n, n, px);
   }
 
+  function listPNG() {
+    const n = 32, px = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const row = [6, 14, 22].some((r) => y >= r && y < r + 4);
+      if (row && x >= 4 && x < 28) px.set([255, 255, 255, 255], (y * n + x) * 4);
+    }
+    return makePNG(n, n, px);
+  }
+
   function buildMcpack(st, o) {
     o = Object.assign({ name: 'Holograma', opacity: 0.6, scale: 0.98, ox: 0, oy: 0, oz: 0 }, o || {});
     const col = collect(st, o.ignore);
@@ -837,6 +846,60 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
         }],
       },
     };
+    // Lista de materiales dentro del juego: botón de lista (arriba a la izquierda de la cruz) + panel con scroll.
+    const rows = [];
+    const addRow = (name, count, head) => {
+      rows.push({
+        [`row_${rows.length}`]: {
+          type: 'image', size: ['100%', 12], texture: UI + 'bg', alpha: head ? 0.5 : (rows.length % 2 ? 0.25 : 0), layer: 100,
+          controls: [{
+            content: {
+              type: 'stack_panel', orientation: 'horizontal', size: ['100%', '100%'], offset: [0, 1], layer: 101,
+              controls: [
+                { pad: { type: 'panel', size: [3, 0] } },
+                { name: { type: 'label', text: name, size: [count === '' ? '100%' : '58%', 10], font_scale_factor: 0.8 } },
+                ...(count === '' ? [] : [{ count: { type: 'label', text: count, size: ['fill', 10], font_scale_factor: 0.8 } }]),
+              ],
+            },
+          }],
+        },
+      });
+    };
+    const fmtQty = (q) => (q > 64 ? `${q} (${Math.floor(q / 64)}x64 + ${q % 64})` : String(q));
+    const mat = o.mat || { blocks: [], stored: [] };
+    if (mat.blocks.length) { addRow('Para construir', '', true); mat.blocks.forEach(([nm, q]) => addRow(itemName(nm), fmtQty(q))); }
+    if (mat.stored.length) { addRow('Dentro de cofres, marcos y otros', '', true); mat.stored.forEach(([nm, q]) => addRow(itemName(nm), fmtQty(q))); }
+    if (!rows.length) addRow('No hay materiales.', '', true);
+    ui.list_entries = { type: 'stack_panel', orientation: 'vertical', anchor_from: 'top_left', anchor_to: 'top_left', controls: rows };
+    ui.list_toggle_button = {
+      type: 'input_panel', size: [18, 18], anchor_from: 'top_middle', anchor_to: 'top_middle', offset: [-45, 1], layer: 33, prevent_touch_input: true,
+      controls: [{
+        holo_list_toggle: {
+          type: 'toggle', toggle_name: 'holo_list_toggle', toggle_default_state: false, checked_control: 'on', unchecked_control: 'off', size: ['100%', '100%'],
+          button_mappings: [{ from_button_id: 'button.menu_select', to_button_id: 'button.menu_select', mapping_type: 'pressed' }],
+          controls: [
+            { off: { type: 'image', texture: UI + 'btn', alpha: 0.85, controls: [{ icon: { type: 'image', texture: UI + 'list', size: ['100% - 4px', '100% - 4px'] } }] } },
+            { on: { type: 'image', texture: UI + 'btn_pressed', alpha: 0.95, controls: [{ icon: { type: 'image', texture: UI + 'list', size: ['100% - 4px', '100% - 4px'] } }] } },
+          ],
+        },
+      }],
+    };
+    ui.list_panel = {
+      type: 'panel', size: ['62%', 130], anchor_from: 'top_middle', anchor_to: 'top_middle', offset: [0, 28], layer: 30,
+      bindings: [{ binding_type: 'view', source_control_name: 'holo_list_toggle', source_property_name: '#toggle_state', target_property_name: '#visible' }],
+      controls: [{
+        box: {
+          type: 'image', size: ['100%', '100%'], texture: UI + 'bg', alpha: 1, layer: 10,
+          controls: [
+            { heading: { type: 'image', size: ['100%', 12], anchor_from: 'top_middle', anchor_to: 'top_middle', texture: UI + 'bg', controls: [{ title: { type: 'label', text: 'Lista de materiales', size: ['100% - 6px', 10], font_scale_factor: 0.9 } }] } },
+            { scrolling_input_panel: { type: 'input_panel', prevent_touch_input: true, controls: [{
+              'scrolling_panel@common.scrolling_panel': { anchor_from: 'bottom_middle', anchor_to: 'bottom_middle', size: ['100%', '100% - 12px'], $show_background: false, $scrolling_content: 'holo_move.list_entries', $always_handle_scrolling: true },
+            }] } },
+          ],
+        },
+      }],
+    };
+    ui.root.controls[0].visible_when_hud_shown.controls.push({ 'list_toggle@holo_move.list_toggle_button': {} }, { 'list@holo_move.list_panel': {} });
     const hud = {
       hud_content: {
         modifications: [{
@@ -851,7 +914,7 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
       format_version: 2,
       header: {
         name: o.name,
-        description: 'Holograma con botones en pantalla para moverlo. Pon un armor stand mirando al norte. Hecho con Holograma Bedrock; la idea de controles viene de HoloPrint.',
+        description: 'Holograma con botones en pantalla para moverlo y ver la lista de materiales. Pon un armor stand mirando al norte. Hecho con Holograma Bedrock; la idea de controles viene de HoloPrint.',
         uuid: uuidFor(o.name, 'pk'),
         version: [1, 0, ver],
         min_engine_version: [1, 21, 0],
@@ -883,6 +946,7 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
       { name: 'textures/holo_move/ui/btn_pressed.png', data: solidPNG(16, 16, [124, 92, 214, 245], [210, 190, 255, 255]) },
       { name: 'textures/holo_move/ui/bg.png', data: solidPNG(4, 4, [0, 0, 0, 120]) },
       { name: 'textures/holo_move/ui/move.png', data: crossPNG() },
+      { name: 'textures/holo_move/ui/list.png', data: listPNG() },
       { name: 'textures/holo_move/ui/forward.png', data: arrowPNG(0, white) },
       { name: 'textures/holo_move/ui/back.png', data: arrowPNG(1, white) },
       { name: 'textures/holo_move/ui/left.png', data: arrowPNG(2, white) },
@@ -1353,7 +1417,7 @@ $('go').onclick=async()=>{
   btn.disabled=true;msg.className='msg';msg.textContent='Generando…';
   try{
     await new Promise(r=>setTimeout(r,30));
-    const o=opts();
+    const o=opts();o.mat=HoloCore.materialList(st,ignored);
     const pack=HoloCore.buildMcpack(st,o);
     offerLink(new Blob([pack.zip],{type:'application/octet-stream'}),safeName(o.name)+'.mcpack');
     $('fb').click();
