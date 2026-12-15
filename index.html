@@ -1508,19 +1508,62 @@ function writeStructure(st) {
 
 // Código que corre dentro de Minecraft.
 const MOD = `
-import { world, system, StructureRotation } from '@minecraft/server';
+import { world, system, StructureRotation, StructureSaveMode } from '@minecraft/server';
 import { ActionFormData } from '@minecraft/server-ui';
 
 const vistas = new Map();
 const PASOS = [1, 5, 10];
 const ROTS = [StructureRotation.None, StructureRotation.Rotate90, StructureRotation.Rotate180, StructureRotation.Rotate270];
 
-// Celda (x, z) de la estructura despues de girarla r x 90 grados alrededor de su esquina.
+// Celda (x, z) de la estructura despues de girarla r x 90 grados (antes de calibrar).
 function celda(r, x, z) { return r === 0 ? [x, z] : r === 1 ? [-z - 1, x] : r === 2 ? [-x - 1, -z - 1] : [z, -x - 1]; }
+// Ajuste medido dentro del juego para cada giro: CAL[r] = { rr, tx, tz }.
+const CAL = {};
 // Esquina minima y tamano de la zona con bloques ya girada.
 function caja(r) {
-  const p = [[OX, OZ], [OX + SX - 1, OZ], [OX, OZ + SZ - 1], [OX + SX - 1, OZ + SZ - 1]].map((c) => celda(r, c[0], c[1]));
-  return { mx: Math.min(...p.map((c) => c[0])), mz: Math.min(...p.map((c) => c[1])), w: r % 2 ? SZ : SX, d: r % 2 ? SX : SZ };
+  const c = CAL[r] || { rr: r, tx: 0, tz: 0 };
+  const p = [[OX, OZ], [OX + SX - 1, OZ], [OX, OZ + SZ - 1], [OX + SX - 1, OZ + SZ - 1]].map((q) => celda(c.rr, q[0], q[1]));
+  return { mx: Math.min(...p.map((q) => q[0])) + c.tx, mz: Math.min(...p.map((q) => q[1])) + c.tz, w: r % 2 ? SZ : SX, d: r % 2 ? SX : SZ };
+}
+// Mide donde cae de verdad una estructura girada: usa dos bloques marcadores en el cielo, los gira y los busca.
+function calibrar(dim, v, r) {
+  if (r === 0 || CAL[r]) return true;
+  const sm = world.structureManager;
+  const H = dim.heightRange.max - 2, bx = v.x, bz = v.z;
+  if (dim.id !== 'minecraft:overworld' && dim.id !== 'minecraft:the_end') return false;
+  const A = { x: bx, y: H, z: bz }, B = { x: bx, y: H, z: bz + 1 }, dos = FZ >= 2;
+  const aire = (q) => { try { dim.setBlockType(q, 'minecraft:air'); } catch (e) {} };
+  try {
+    try { sm.delete('holo:probe'); } catch (e) {}
+    dim.setBlockType(A, 'minecraft:glass');
+    if (dos) dim.setBlockType(B, 'minecraft:gold_block');
+    sm.createFromWorld('holo:probe', dim, A, { x: bx + FX - 1, y: H, z: bz + FZ - 1 }, { includeEntities: false, saveMode: StructureSaveMode.Memory });
+    aire(A); if (dos) aire(B);
+    sm.place('holo:probe', dim, A, { rotation: ROTS[r] });
+    const R = Math.max(FX, FZ) + 1;
+    let a = null, b = null;
+    for (let x = bx - R; x <= bx + R; x++) for (let z = bz - R; z <= bz + R; z++) {
+      let bl; try { bl = dim.getBlock({ x, y: H, z }); } catch (e) { bl = null; }
+      if (!bl) continue;
+      if (bl.typeId === 'minecraft:glass') a = [x, z];
+      else if (bl.typeId === 'minecraft:gold_block') b = [x, z];
+    }
+    for (const q of [a, b]) if (q) aire({ x: q[0], y: H, z: q[1] });
+    try { sm.delete('holo:probe'); } catch (e) {}
+    if (!a) return false;
+    let rr = r;
+    if (b) {
+      const e0 = celda(r, 0, 0), e1 = celda(r, 0, 1);
+      if (b[0] - a[0] !== e1[0] - e0[0] || b[1] - a[1] !== e1[1] - e0[1]) rr = (4 - r) % 4;
+    }
+    const o = celda(rr, 0, 0);
+    CAL[r] = { rr, tx: a[0] - bx - o[0], tz: a[1] - bz - o[1] };
+    return true;
+  } catch (e) {
+    aire(A); if (dos) aire(B);
+    try { sm.delete('holo:probe'); } catch (e2) {}
+    return false;
+  }
 }
 
 function frente(p) {
@@ -1578,7 +1621,11 @@ async function menu(p) {
   }
   if (s === 9) { quitar(p.id, v); return; }
   if (s === 6) v.paso = (v.paso + 1) % PASOS.length;
-  else if (s === 7) { v.rot = (v.rot + 1) % 4; dibujar(v); }
+  else if (s === 7) {
+    v.rot = (v.rot + 1) % 4;
+    if (!calibrar(v.dim, v, v.rot)) p.sendMessage('§eNo pude medir el giro en esta dimensión o tamaño; la estructura puede salir corrida. Revisa la caja de partículas y ajusta con las flechas.');
+    dibujar(v);
+  }
   else {
     const d = [[f.x, 0, f.z], [-f.x, 0, -f.z], [f.z, 0, -f.x], [-f.z, 0, f.x], [0, 1, 0], [0, -1, 0]][s];
     v.x += d[0] * n; v.y += d[1] * n; v.z += d[2] * n;
@@ -1643,7 +1690,7 @@ C.buildMcpack = (st, o) => {
   const files = [
     { name: 'manifest.json', data: enc.encode(JSON.stringify(manifest)) },
     { name: 'structures/holo/build.mcstructure', data: st.raw || writeStructure(st) },
-    { name: 'scripts/main.js', data: enc.encode(`const SX=${bb.sx}, SY=${bb.sy}, SZ=${bb.sz}, OX=${bb.mx}, OY=${bb.my}, OZ=${bb.mz};\n` + MOD) },
+    { name: 'scripts/main.js', data: enc.encode(`const SX=${bb.sx}, SY=${bb.sy}, SZ=${bb.sz}, OX=${bb.mx}, OY=${bb.my}, OZ=${bb.mz}, FX=${st.sx}, FY=${st.sy}, FZ=${st.sz};\n` + MOD) },
   ];
   const px = new Uint8Array(64 * 64 * 4);
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
