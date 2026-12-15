@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holograma Bedrock</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#5b21b6">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Holograma">
+<style>
+:root{--bg:#f6f4fb;--card:#fff;--ink:#1f1b2e;--mut:#6a6480;--line:#e2ddf0;--acc:#7c3aed;--acc2:#5b21b6;--ok:#15803d;--warn:#b45309}
+@media (prefers-color-scheme:dark){:root{--bg:#14111f;--card:#1e1a2e;--ink:#eeeaf8;--mut:#a39cc0;--line:#322c4a;--acc:#a78bfa;--acc2:#8b5cf6;--ok:#4ade80;--warn:#fbbf24}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<style>
+main{max-width:640px;margin:0 auto;padding:18px 14px 40px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h2{font-size:1rem;margin:0 0 8px}
+ol{margin:0;padding-left:20px}ol li{margin:4px 0}
+code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
+</style>
+<main>
+<h1>Holograma Bedrock</h1>
+<p class="sub">Sube tu construcción y te doy un pack con un holograma para copiarla a mano, como Litematica.</p>
+
+<div class="card" id="installBox">
+<button class="btn" id="install">Instalar / crear acceso directo</button>
+<p class="hint" id="installHelp" hidden></p>
+</div>
+
+<div class="card">
+<h2>Cómo se usa</h2>
+<ol>
+<li>En Minecraft, exporta tu mundo: te da un archivo <code>.mcworld</code>.</li>
+<li>Súbelo aquí y elige la construcción: una guardada con Structure Block, o las coordenadas de dos esquinas.</li>
+<li>Revisa la lista de materiales, ajusta las opciones y descarga el mod (<code>.mcaddon</code>).</li>
+<li>Edita tu mundo y activa el mod en "Paquetes de comportamiento" (el de recursos se activa junto).</li>
+<li>Pon un armor stand y usa una <b>brújula</b>: salen los botones para mover el holograma y ver los materiales.</li>
+</ol>
+</div>
+</main>
+
+<style>
+.drop{display:block;text-align:center;padding:22px 12px;border:2px dashed var(--acc);border-radius:12px;color:var(--acc);font-weight:600;cursor:pointer}
+.drop input{display:none}
+.fname{margin:8px 0 0;color:var(--mut);font-size:.9rem;word-break:break-all}
+.msg{margin:8px 0 0;font-size:.92rem}
+.err{color:#dc2626}.okc{color:var(--ok)}.warnc{color:var(--warn)}
+</style>
+<main id="m2" style="padding-top:0;padding-bottom:0">
+<style>
+.pick{width:100%;padding:10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:1rem}
+.lbl{display:block;font-size:.85rem;color:var(--mut);margin:10px 0 4px}
+.mt{width:100%;border-collapse:collapse;font-size:.95rem;font-variant-numeric:tabular-nums}
+.mt td{padding:6px 0;border-bottom:1px solid var(--line)}
+.mt td+td{text-align:right;white-space:nowrap;padding-left:10px}
+.mt small{color:var(--mut)}
+</style>
+<div class="card">
+<h2>1. Tu mundo</h2>
+<label class="drop" id="drop"><input type="file" id="file">Toca para elegir el archivo .mcworld</label>
+<p class="fname" id="fname"></p>
+<p class="msg" id="load" hidden></p>
+<p class="msg err" id="err" hidden></p>
+<p class="hint">También acepta un <code>.mcstructure</code>. El archivo no sale de tu dispositivo.</p>
+</div>
+
+<div class="card" id="choose" hidden>
+<h2>2. La construcción</h2>
+<div id="savedBox" hidden>
+<label class="lbl" for="saved">Estructuras guardadas con Structure Block</label>
+<select class="pick" id="saved"></select>
+<button class="btn" id="useSaved" style="margin-top:10px">Usar esta estructura</button>
+<p class="hint">O márcala con coordenadas:</p>
+</div>
+<p class="hint">Activa "Mostrar coordenadas" en tu mundo. Anota la esquina más baja de un lado y la esquina más alta del lado contrario.</p>
+<p class="hint" id="ppos"></p>
+<label class="lbl">Esquina 1 (X, Y, Z)</label>
+<div class="three"><input type="number" id="x1" aria-label="X1" placeholder="X"><input type="number" id="y1" aria-label="Y1" placeholder="Y"><input type="number" id="z1" aria-label="Z1" placeholder="Z"></div>
+<label class="lbl">Esquina 2 (X, Y, Z)</label>
+<div class="three"><input type="number" id="x2" aria-label="X2" placeholder="X"><input type="number" id="y2" aria-label="Y2" placeholder="Y"><input type="number" id="z2" aria-label="Z2" placeholder="Z"></div>
+<label class="lbl" for="dim">Dimensión</label>
+<select class="pick" id="dim"><option value="0">Mundo normal</option><option value="1">Nether</option><option value="2">End</option></select>
+<label class="lbl"><input type="checkbox" id="noterr"> Ignorar pasto, tierra y plantas del terreno</label>
+<button class="btn" id="useArea" style="margin-top:10px">Usar esta zona</button>
+</div>
+</main>
+
+<style>
+.row{display:flex;align-items:center;gap:10px;margin:10px 0;flex-wrap:wrap}
+.row label{flex:1 1 130px;font-size:.92rem}
+.row input[type=text],.row input[type=number]{flex:1 1 120px;min-width:0;padding:9px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:1rem}
+.row input[type=range]{flex:2 1 150px;accent-color:var(--acc)}
+.val{min-width:44px;text-align:right;color:var(--mut);font-size:.9rem}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.three label{display:block;font-size:.85rem;color:var(--mut)}
+.three input{width:100%;padding:9px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:1rem}
+.hint{color:var(--mut);font-size:.85rem;margin:6px 0 0}
+.mv{margin:10px 0 0}.mv>span{display:block;font-size:.85rem;color:var(--mut);margin-bottom:4px}
+.mvr{display:grid;grid-template-columns:1fr 64px 1fr;gap:8px}
+.mvr button{padding:13px 4px;font-weight:600}
+.mvr input{width:100%;text-align:center;padding:9px 2px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:1rem;min-width:0}
+.mvt{display:flex;gap:8px;margin-top:12px}.mvt button{flex:1}
+</style>
+<main id="m3" style="padding-top:0;padding-bottom:0" hidden>
+<div class="card">
+<h2>3. Opciones</h2>
+<div class="row"><label for="pname">Nombre del pack</label><input type="text" id="pname" value="Mi holograma" maxlength="40"></div>
+<div class="row"><label for="op">Transparencia</label><input type="range" id="op" min="20" max="90" value="60"><span class="val" id="opv">60%</span></div>
+<div class="row"><label for="sc">Tamaño de los bloques</label><input type="range" id="sc" min="80" max="100" value="98"><span class="val" id="scv">98%</span></div>
+<details><summary style="cursor:pointer;margin-top:8px">Posición inicial (opcional)</summary>
+<div class="mv"><span>Adelante / atrás</span><div class="mvr"><button class="btn2" data-ax="oz" data-d="-1">◀ Adelante</button><input type="number" id="oz" value="0" step="1"><button class="btn2" data-ax="oz" data-d="1">Atrás ▶</button></div></div>
+<div class="mv"><span>Izquierda / derecha</span><div class="mvr"><button class="btn2" data-ax="ox" data-d="-1">◀ Izquierda</button><input type="number" id="ox" value="0" step="1"><button class="btn2" data-ax="ox" data-d="1">Derecha ▶</button></div></div>
+<div class="mv"><span>Abajo / arriba</span><div class="mvr"><button class="btn2" data-ax="oy" data-d="-1">▼ Abajo</button><input type="number" id="oy" value="0" step="1"><button class="btn2" data-ax="oy" data-d="1">Arriba ▲</button></div></div>
+<div class="mvt"><button class="btn2" id="ctr">Centrar en el soporte</button><button class="btn2" id="rst">Reiniciar</button></div>
+</details>
+<p class="hint">Dentro del juego mueves el holograma con la brújula. Para que quede orientado como el original, el armor stand debe mirar al norte (usa "Girar 90°").</p>
+</div>
+
+<div class="card">
+<h2>Vista previa</h2>
+<canvas id="cv" style="width:100%;height:260px;display:block;border-radius:10px;background:var(--bg)"></canvas>
+<div class="row" style="justify-content:center">
+<button class="btn2" id="rl">⟲ Girar</button><button class="btn2" id="rr">Girar ⟳</button>
+</div>
+<p class="msg" id="stats"></p>
+<p class="msg warnc" id="warn" hidden></p>
+</div>
+<div class="card">
+<h2>Materiales que necesitas</h2>
+<div id="mats"></div>
+<button class="btn2" id="copy" style="margin-top:10px">Copiar lista</button>
+<p class="hint" id="copymsg"></p>
+</div>
+</main>
+
+<style>
+.btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:var(--acc2);color:#fff;font-size:1.05rem;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.5}
+.btn2{padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:.95rem;cursor:pointer}
+.fb{display:block;margin-top:10px;text-align:center;color:var(--acc);font-weight:600}
+.lim li{margin:5px 0;color:var(--mut);font-size:.9rem}
+</style>
+<main id="m4" style="padding-top:0" hidden>
+<div class="card">
+<h2>4. Descargar</h2>
+<button class="btn" id="go">Generar y descargar mod</button>
+<p class="msg" id="dmsg"></p>
+<a class="fb" id="fb" hidden>Si no se descargó, toca aquí</a>
+</div>
+<div class="card">
+<h2>Importante</h2>
+<ul class="lim" style="margin:0;padding-left:18px">
+<li>Abre el archivo <code>.mcaddon</code> descargado para importarlo en Minecraft.</li>
+<li>Al activar el mod en un mundo, los logros de ese mundo se desactivan. Haz una copia del mundo antes.</li>
+<li>La lista de materiales cuenta lo colocado y lo guardado en cofres y marcos. No cuenta mobs, soportes para armadura ni cuadros. Si un nombre sale en inglés, es el nombre interno del bloque.</li>
+<li>Los bloques se ven como cubos de color aproximado, sin la textura real. Escaleras y losas salen como bloques completos.</li>
+<li>El holograma aparece en todos los armor stands del mundo mientras el mod esté activo. Los armor stands no muestran armadura con este pack.</li>
+<li>Es una versión sencilla y no la he podido probar dentro del juego. Si algo falla, HoloPrint (holoprint-mc.github.io) es la opción probada.</li>
+</ul>
+</div>
+</main>
+
+<script>
+// Núcleo: lee .mcstructure y arma un resource pack (.mcpack) con bloques fantasma sobre el armor stand.
+(function (root) {
+  'use strict';
+
+  // ---------- CRC32 / Adler32 ----------
+  const CRC_T = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(u8, c0) {
+    let c = (c0 === undefined ? 0 : c0) ^ 0xffffffff;
+    for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function adler32(u8) {
+    let a = 1, b = 0;
+    for (let i = 0; i < u8.length; i++) {
+      a = (a + u8[i]) % 65521;
+      b = (b + a) % 65521;
+    }
+    return ((b << 16) | a) >>> 0;
+  }
+
+  // ---------- Lector NBT (little-endian, Bedrock) ----------
+  function parseNBT(u8, cur) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const td = new TextDecoder();
+    let p = cur ? cur.p : 0;
+    const str = () => {
+      const n = dv.getUint16(p, true); p += 2;
+      const s = td.decode(u8.subarray(p, p + n)); p += n;
+      return s;
+    };
+    function payload(t) {
+      switch (t) {
+        case 1: { const v = dv.getInt8(p); p += 1; return v; }
+        case 2: { const v = dv.getInt16(p, true); p += 2; return v; }
+        case 3: { const v = dv.getInt32(p, true); p += 4; return v; }
+        case 4: { const v = Number(dv.getBigInt64(p, true)); p += 8; return v; }
+        case 5: { const v = dv.getFloat32(p, true); p += 4; return v; }
+        case 6: { const v = dv.getFloat64(p, true); p += 8; return v; }
+        case 7: { const n = dv.getInt32(p, true); p += 4; const a = u8.slice(p, p + n); p += n; return a; }
+        case 8: return str();
+        case 9: {
+          const et = dv.getUint8(p); p += 1;
+          const n = dv.getInt32(p, true); p += 4;
+          const a = new Array(n);
+          for (let i = 0; i < n; i++) a[i] = payload(et);
+          return a;
+        }
+        case 10: {
+          const o = {};
+          for (;;) {
+            const t2 = dv.getUint8(p); p += 1;
+            if (t2 === 0) break;
+            const k = str();
+            o[k] = payload(t2);
+          }
+          return o;
+        }
+        case 11: {
+          const n = dv.getInt32(p, true); p += 4;
+          const a = new Array(n);
+          for (let i = 0; i < n; i++) { a[i] = dv.getInt32(p, true); p += 4; }
+          return a;
+        }
+        case 12: {
+          const n = dv.getInt32(p, true); p += 4;
+          const a = new Array(n);
+          for (let i = 0; i < n; i++) { a[i] = Number(dv.getBigInt64(p, true)); p += 8; }
+          return a;
+        }
+        default: throw new Error('Etiqueta NBT desconocida: ' + t);
+      }
+    }
+    const t = dv.getUint8(p); p += 1;
+    if (t !== 10) throw new Error('El archivo no parece un .mcstructure (raíz no es compound).');
+    str();
+    const root = payload(10);
+    if (cur) cur.p = p;
+    return root;
+  }
+
+  function parseStructure(u8) {
+    const r = parseNBT(u8);
+    if (!r.size || !r.structure) throw new Error('Este archivo no tiene datos de estructura.');
+    const [sx, sy, sz] = r.size;
+    const layers = r.structure.block_indices;
+    const pal = r.structure.palette && r.structure.palette.default && r.structure.palette.default.block_palette;
+    if (!layers || !layers[0] || !pal) throw new Error('Faltan los bloques de la estructura.');
+    if (layers[0].length !== sx * sy * sz) throw new Error('El tamaño no coincide con la cantidad de bloques.');
+    const bpd = r.structure.palette.default.block_position_data || {};
+    const entities = new Map();
+    for (const k in bpd) if (bpd[k] && bpd[k].block_entity_data) entities.set(+k, bpd[k].block_entity_data);
+    return { sx, sy, sz, indices: layers[0], water: layers[1] || null, names: pal.map((b) => b.name), states: pal.map((b) => b.states || {}), entities };
+  }
+
+  // ---------- Colores aproximados por nombre de bloque ----------
+  const RULES = [
+    [/red_sand/, '#a95821'], [/sandstone/, '#d8cb9b'], [/soul_sand|soul_soil/, '#52392d'],
+    [/cobblestone/, '#7a7a7a'], [/deepslate/, '#4c4c52'], [/blackstone/, '#2c262d'],
+    [/nether_brick|red_nether/, '#44181d'], [/netherrack/, '#6f3232'], [/end_stone/, '#dfe0a6'],
+    [/granite/, '#9a6b5a'], [/diorite/, '#bdbdbd'], [/andesite/, '#8a8a8a'], [/tuff/, '#6c6d63'],
+    [/dark_oak/, '#4a3018'], [/spruce/, '#7a5a34'], [/birch/, '#d7c98a'], [/jungle/, '#b88764'],
+    [/acacia/, '#ba683b'], [/mangrove/, '#76363a'], [/cherry/, '#e4b1a8'], [/bamboo/, '#c9b64a'],
+    [/crimson/, '#7e3a56'], [/warped/, '#2b8a84'], [/oak/, '#b8945f'],
+    [/light_blue/, '#3aafd9'], [/light_gray|silver/, '#8e8e86'], [/magenta/, '#bd44b3'],
+    [/orange/, '#f07613'], [/yellow/, '#f8c527'], [/lime/, '#70b919'], [/pink/, '#ed8dac'],
+    [/cyan/, '#158991'], [/purple/, '#792aac'], [/blue/, '#35399d'], [/brown/, '#724728'],
+    [/green/, '#546d1b'], [/red/, '#a12722'], [/black/, '#141519'], [/gray/, '#3e4447'], [/white/, '#e9ecec'],
+    [/water/, '#3b6fd9'], [/lava|magma/, '#e8661a'], [/glass/, '#bfe3f2'], [/ice/, '#9ec6f6'], [/snow/, '#f4fafa'],
+    [/grass|moss|azalea|fern/, '#5d9c3a'], [/leaves/, '#3f8a2a'], [/mud|dirt|podzol|farmland|rooted/, '#866043'],
+    [/gravel/, '#837f7e'], [/sand/, '#dbcf9a'], [/terracotta|clay/, '#9a5d43'],
+    [/stone_brick|stonebrick|smooth_stone|stone/, '#7d7d7d'], [/brick/, '#96594a'],
+    [/quartz/, '#ece6dd'], [/iron/, '#d8d8d8'], [/gold|glowstone|lantern|torch|shroomlight/, '#f6d03c'],
+    [/diamond|prismarine/, '#4aedd9'], [/emerald/, '#2ec866'], [/copper/, '#c06c4e'],
+    [/obsidian/, '#150f22'], [/bookshelf/, '#8a6a3c'], [/planks|log|wood|stem|hyphae|door|fence|slab|stairs|trapdoor/, '#a07a4a'],
+    [/wool|carpet|concrete/, '#cfcfcf'],
+  ];
+  function hash(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function hsl(h, s, l) {
+    h /= 360;
+    const f = (n) => {
+      const k = (n + h * 12) % 12, a = s * Math.min(l, 1 - l);
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)))));
+    };
+    return [f(0), f(8), f(4)];
+  }
+  function blockColor(name) {
+    const n = name.replace(/^minecraft:/, '');
+    for (const [re, hex] of RULES) {
+      if (re.test(n)) {
+        return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+      }
+    }
+    return hsl(hash(n) % 360, 0.45, 0.55);
+  }
+
+  // ---------- PNG (sin compresión) ----------
+  function be32(n) { return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]; }
+  function chunk(type, data) {
+    const t = new Uint8Array([...type].map((c) => c.charCodeAt(0)));
+    const body = new Uint8Array(4 + data.length);
+    body.set(t, 0); body.set(data, 4);
+    const out = new Uint8Array(12 + data.length);
+    out.set(be32(data.length), 0);
+    out.set(body, 4);
+    out.set(be32(crc32(body)), 8 + data.length);
+    return out;
+  }
+  function makePNG(w, h, rgba) {
+    const raw = new Uint8Array(h * (1 + w * 4));
+    for (let y = 0; y < h; y++) {
+      raw[y * (1 + w * 4)] = 0;
+      raw.set(rgba.subarray(y * w * 4, (y + 1) * w * 4), y * (1 + w * 4) + 1);
+    }
+    const blocks = [];
+    for (let i = 0; i < raw.length; i += 65535) {
+      const part = raw.subarray(i, Math.min(i + 65535, raw.length));
+      const last = i + 65535 >= raw.length ? 1 : 0;
+      const hd = new Uint8Array([last, part.length & 255, part.length >> 8, ~part.length & 255, (~part.length >> 8) & 255]);
+      blocks.push(hd, part);
+    }
+    const zl = [new Uint8Array([0x78, 0x01]), ...blocks, new Uint8Array(be32(adler32(raw)))];
+    const zlen = zl.reduce((a, b) => a + b.length, 0);
+    const z = new Uint8Array(zlen);
+    let o = 0;
+    for (const b of zl) { z.set(b, o); o += b.length; }
+    const ihdr = new Uint8Array([...be32(w), ...be32(h), 8, 6, 0, 0, 0]);
+    const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', z), chunk('IEND', new Uint8Array(0))];
+    const total = parts.reduce((a, b) => a + b.length, 0);
+    const out = new Uint8Array(total);
+    o = 0;
+    for (const b of parts) { out.set(b, o); o += b.length; }
+    return out;
+  }
+
+  // ---------- ZIP (sin compresión) ----------
+  function makeZip(files) {
+    const enc = new TextEncoder();
+    const locals = [], centrals = [];
+    let offset = 0;
+    const date = ((2026 - 1980) << 9) | (12 << 5) | 14;
+    for (const f of files) {
+      const nm = enc.encode(f.name);
+      const crc = crc32(f.data);
+      const lh = new Uint8Array(30 + nm.length);
+      const d = new DataView(lh.buffer);
+      d.setUint32(0, 0x04034b50, true); d.setUint16(4, 20, true); d.setUint16(6, 0x0800, true);
+      d.setUint16(8, 0, true); d.setUint16(10, 0, true); d.setUint16(12, date, true);
+      d.setUint32(14, crc, true); d.setUint32(18, f.data.length, true); d.setUint32(22, f.data.length, true);
+      d.setUint16(26, nm.length, true); d.setUint16(28, 0, true);
+      lh.set(nm, 30);
+      locals.push(lh, f.data);
+      const ch = new Uint8Array(46 + nm.length);
+      const c = new DataView(ch.buffer);
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+      c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, date, true);
+      c.setUint32(16, crc, true); c.setUint32(20, f.data.length, true); c.setUint32(24, f.data.length, true);
+      c.setUint16(28, nm.length, true);
+      c.setUint32(42, offset, true);
+      ch.set(nm, 46);
+      centrals.push(ch);
+      offset += lh.length + f.data.length;
+    }
+    const cdSize = centrals.reduce((a, b) => a + b.length, 0);
+    const end = new Uint8Array(22);
+    const e = new DataView(end.buffer);
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+    e.setUint32(12, cdSize, true); e.setUint32(16, offset, true);
+    const all = [...locals, ...centrals, end];
+    const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+    let o = 0;
+    for (const b of all) { out.set(b, o); o += b.length; }
+    return out;
+  }
+
+  function uuid() {
+    if (root.crypto && root.crypto.randomUUID) return root.crypto.randomUUID();
+    const h = () => Math.floor(Math.random() * 65536).toString(16).padStart(4, '0');
+    return `${h()}${h()}-${h()}-4${h().slice(1)}-a${h().slice(1)}-${h()}${h()}${h()}`;
+  }
+
+  function uuidFor(str, salt) {
+    const h = [];
+    for (let i = 0; i < 4; i++) h.push(hash(salt + i + str).toString(16).padStart(8, '0'));
+    const x = h.join('');
+    return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-a${x.slice(17, 20)}-${x.slice(20, 32)}`;
+  }
+
+  const IGNORE_DEFAULT = ['minecraft:air', 'minecraft:cave_air', 'minecraft:void_air', 'minecraft:structure_void', 'minecraft:light_block', 'minecraft:barrier'];
+  const FACES = [
+    ['north', 0, 0, -1], ['south', 0, 0, 1], ['east', 1, 0, 0], ['west', -1, 0, 0], ['up', 0, 1, 0], ['down', 0, -1, 0],
+  ];
+
+  // Calcula qué bloques se dibujan y a qué cara se les pone color.
+  function collect(st, ignore) {
+    const { sx, sy, sz, indices, names } = st;
+    const ign = new Set(ignore || IGNORE_DEFAULT);
+    const okPal = names.map((n) => !ign.has(n));
+    const solid = new Uint8Array(sx * sy * sz);
+    for (let i = 0; i < solid.length; i++) {
+      const k = indices[i];
+      solid[i] = k >= 0 && okPal[k] ? 1 : 0;
+    }
+    const colorOf = new Map(); // nombre -> id de color
+    const palette = []; // [{name, rgb}]
+    const cid = new Int32Array(names.length).fill(-1);
+    names.forEach((n, i) => {
+      if (!okPal[i]) return;
+      if (!colorOf.has(n)) { colorOf.set(n, palette.length); palette.push({ name: n, rgb: blockColor(n) }); }
+      cid[i] = colorOf.get(n);
+    });
+    const blocks = []; // {x,y,z,c,faces:[0..5]}
+    const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz ? 0 : solid[(x * sy + y) * sz + z]);
+    for (let x = 0; x < sx; x++) for (let y = 0; y < sy; y++) for (let z = 0; z < sz; z++) {
+      const i = (x * sy + y) * sz + z;
+      if (!solid[i]) continue;
+      const fs = [];
+      for (let f = 0; f < 6; f++) if (!at(x + FACES[f][1], y + FACES[f][2], z + FACES[f][3])) fs.push(f);
+      if (fs.length) blocks.push({ x, y, z, c: cid[indices[i]], faces: fs });
+    }
+    return { blocks, palette, total: solid.reduce((a, b) => a + b, 0) };
+  }
+
+  // Código del mod: menú con botones dentro del juego.
+  const MOD_JS = "import { world, system } from '@minecraft/server';\nimport { ActionFormData } from '@minecraft/server-ui';\n\nconst TAG = 'holo_fijo', POS = 'holo:pos', YAW = 'holo:yaw';\nconst DIMS = ['overworld', 'nether', 'the_end'];\nconst BOTONES = ['Adelante', 'Atrás', 'Izquierda', 'Derecha', 'Arriba', 'Abajo', 'Girar 90°', 'Soltar soporte', 'Materiales', 'Cerrar'];\n\nfunction soporte(player) {\n  return player.dimension.getEntities({ type: 'minecraft:armor_stand', location: player.location, closest: 1, maxDistance: 128 })[0];\n}\n\n// Hacia dónde mira el jugador, redondeado a norte, sur, este u oeste.\nfunction frente(player) {\n  const v = player.getViewDirection();\n  return Math.abs(v.x) > Math.abs(v.z) ? { x: Math.sign(v.x), z: 0 } : { x: 0, z: Math.sign(v.z) || 1 };\n}\n\nfunction mover(player, stand, opcion) {\n  if (opcion === 7) { stand.removeTag(TAG); return; }\n  const f = frente(player), r = { x: -f.z, z: f.x };\n  const d = [[f.x, 0, f.z], [-f.x, 0, -f.z], [-r.x, 0, -r.z], [r.x, 0, r.z], [0, 1, 0], [0, -1, 0], [0, 0, 0]][opcion];\n  const fijo = stand.hasTag(TAG);\n  const p = (fijo && stand.getDynamicProperty(POS)) || stand.location;\n  let yaw = fijo ? stand.getDynamicProperty(YAW) : stand.getRotation().y;\n  if (typeof yaw !== 'number') yaw = stand.getRotation().y;\n  if (opcion === 6) yaw = ((yaw + 90 + 180) % 360) - 180;\n  const n = { x: p.x + d[0], y: p.y + d[1], z: p.z + d[2] };\n  stand.setDynamicProperty(POS, n);\n  stand.setDynamicProperty(YAW, yaw);\n  stand.addTag(TAG);\n  stand.teleport(n, { rotation: { x: 0, y: yaw } });\n}\n\nasync function materiales(player) {\n  const res = await new ActionFormData().title('Materiales').body(LISTA || 'No hay materiales.').button('Volver').show(player);\n  if (!res.canceled) system.runTimeout(() => menu(player), 4);\n}\n\nasync function menu(player) {\n  if (!soporte(player)) {\n    player.sendMessage('No hay ningún armor stand cerca. Pon uno primero.');\n    return;\n  }\n  const form = new ActionFormData().title('Mover holograma').body('Las direcciones son según hacia dónde miras.');\n  for (const b of BOTONES) form.button(b);\n  const res = await form.show(player);\n  if (res.canceled || res.selection === 9) return;\n  if (res.selection === 8) { materiales(player); return; }\n  const stand = soporte(player);\n  if (!stand) return;\n  mover(player, stand, res.selection);\n  if (res.selection !== 7) system.runTimeout(() => menu(player), 4);\n}\n\nworld.afterEvents.itemUse.subscribe((ev) => {\n  if (ev.itemStack.typeId === 'minecraft:compass') menu(ev.source);\n});\n\n// Mantiene el soporte en su lugar aunque quede en el aire.\nsystem.runInterval(() => {\n  for (const id of DIMS) {\n    for (const stand of world.getDimension(id).getEntities({ type: 'minecraft:armor_stand', tags: [TAG] })) {\n      const p = stand.getDynamicProperty(POS);\n      if (!p) continue;\n      stand.clearVelocity();\n      stand.teleport(p, { rotation: { x: 0, y: stand.getDynamicProperty(YAW) ?? 0 } });\n    }\n  }\n}, 1);\n";
+
+  function buildPack(st, o) {
+    o = Object.assign({ name: 'Holograma', opacity: 0.6, scale: 0.98, ox: 0, oy: 0, oz: 0 }, o || {});
+    const col = collect(st, o.ignore);
+    const n = Math.max(1, col.palette.length);
+    let side = 16;
+    while (side * side < n) side *= 2;
+    const rgba = new Uint8Array(side * side * 4);
+    const alpha = Math.max(5, Math.min(255, Math.round(o.opacity * 255)));
+    col.palette.forEach((p, i) => {
+      rgba[i * 4] = p.rgb[0]; rgba[i * 4 + 1] = p.rgb[1]; rgba[i * 4 + 2] = p.rgb[2]; rgba[i * 4 + 3] = alpha;
+    });
+    const s = 16 * o.scale, pad = (16 - s) / 2;
+    const r = (v) => Math.round(v * 1000) / 1000;
+    const cubes = col.blocks.map((b) => {
+      const uv = {};
+      const u = b.c % side, v = Math.floor(b.c / side);
+      for (const f of b.faces) {
+        // este/oeste se ponen las dos: el eje X va invertido en el modelo
+        for (const face of f === 2 || f === 3 ? ['east', 'west'] : [FACES[f][0]]) uv[face] = { uv: [u, v], uv_size: [1, 1] };
+      }
+      return {
+        origin: [r(-(b.x + o.ox) * 16 - 8 + pad), r((b.y + o.oy) * 16 + pad), r((b.z + o.oz) * 16 - 8 + pad)],
+        size: [r(s), r(s), r(s)],
+        uv,
+      };
+    });
+    const geo = {
+      format_version: '1.12.0',
+      'minecraft:geometry': [{
+        description: {
+          identifier: 'geometry.holo_lite',
+          texture_width: side, texture_height: side,
+          visible_bounds_width: 2 * (Math.max(st.sx, st.sz) + Math.abs(o.ox) + Math.abs(o.oz) + 2),
+          visible_bounds_height: 2 * (st.sy + Math.abs(o.oy) + 2),
+          visible_bounds_offset: [0, (st.sy + o.oy) / 2, 0],
+        },
+        bones: [{ name: 'holo', pivot: [0, 0, 0], cubes }],
+      }],
+    };
+    // Armor stand vanilla (poses, animaciones, armadura) + el holograma como geometría extra.
+    const vanillaAnims = {
+      default_pose: 'animation.armor_stand.default_pose', no_pose: 'animation.armor_stand.no_pose',
+      solemn_pose: 'animation.armor_stand.solemn_pose', athena_pose: 'animation.armor_stand.athena_pose',
+      brandish_pose: 'animation.armor_stand.brandish_pose', honor_pose: 'animation.armor_stand.honor_pose',
+      entertain_pose: 'animation.armor_stand.entertain_pose', salute_pose: 'animation.armor_stand.salute_pose',
+      riposte_pose: 'animation.armor_stand.riposte_pose', zombie_pose: 'animation.armor_stand.zombie_pose',
+      cancan_a_pose: 'animation.armor_stand.cancan_a_pose', cancan_b_pose: 'animation.armor_stand.cancan_b_pose',
+      hero_pose: 'animation.armor_stand.hero_pose', wiggle: 'animation.armor_stand.wiggle',
+      'controller.pose': 'controller.animation.armor_stand.pose', 'controller.wiggling': 'controller.animation.armor_stand.wiggle',
+      holding_heavy_core: 'animation.armor_stand.holding_heavy_core',
+      'controller.holding_heavy_core': 'controller.animation.armor_stand.holding_heavy_core',
+    };
+    const entity = {
+      format_version: '1.10.0',
+      'minecraft:client_entity': {
+        description: {
+          identifier: 'minecraft:armor_stand',
+          min_engine_version: '1.8.0',
+          materials: { default: 'armor_stand', holo: 'holo_lite' },
+          textures: { default: 'textures/entity/armor_stand', holo: 'textures/holo_lite/palette' },
+          animations: vanillaAnims,
+          scripts: {
+            initialize: ['variable.armor_stand.pose_index = 0;', 'variable.armor_stand.hurt_time = 0;'],
+            animate: ['controller.pose', 'controller.wiggling', 'controller.holding_heavy_core'],
+            should_update_bones_and_effects_offscreen: true,
+          },
+          geometry: { default: 'geometry.armor_stand', holo: 'geometry.holo_lite' },
+          render_controllers: ['controller.render.armor_stand', 'controller.render.holo_lite'],
+          enable_attachables: true,
+        },
+      },
+    };
+    const rc = {
+      format_version: '1.8.0',
+      render_controllers: {
+        'controller.render.holo_lite': {
+          geometry: 'Geometry.holo',
+          materials: [{ '*': 'Material.holo' }],
+          textures: ['Texture.holo'],
+          is_hurt_color: { r: 0, g: 0, b: 0, a: 0 },
+          on_fire_color: { r: 0, g: 0, b: 0, a: 0 },
+          ignore_lighting: true,
+        },
+      },
+    };
+    // Material propio: transparente y sin descartar caras (así no depende del sentido de las caras).
+    const material = { materials: { version: '1.0.0', 'holo_lite:entity_alphablend': { '+states': ['DisableCulling'] } } };
+    const ver = Math.floor(Date.now() / 60000) % 2000000000; // sube cada minuto
+    const manifest = {
+      format_version: 2,
+      header: {
+        name: o.name,
+        description: 'Holograma generado con Holograma Bedrock. Coloca un armor stand para verlo.',
+        uuid: uuidFor(o.name, 'h'),
+        version: [1, 0, ver],
+        min_engine_version: [1, 20, 0],
+      },
+      modules: [{ type: 'resources', uuid: uuidFor(o.name, 'm'), version: [1, 0, ver] }],
+    };
+    // icono 64x64 simple
+    const icon = new Uint8Array(64 * 64 * 4);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      const e = x < 4 || y < 4 || x > 59 || y > 59;
+      const k = (y * 64 + x) * 4;
+      icon[k] = e ? 190 : 40 + y; icon[k + 1] = e ? 120 : 30; icon[k + 2] = e ? 230 : 120 + x; icon[k + 3] = 255;
+    }
+    const enc = new TextEncoder();
+    const j = (x) => enc.encode(JSON.stringify(x));
+    const files = [
+      { name: 'manifest.json', data: j(manifest) },
+      { name: 'pack_icon.png', data: makePNG(64, 64, icon) },
+      { name: 'entity/armor_stand.entity.json', data: j(entity) },
+      { name: 'render_controllers/holo_lite.render_controllers.json', data: j(rc) },
+      { name: 'materials/entity.material', data: j(material) },
+      { name: 'models/entity/holo_lite.geo.json', data: j(geo) },
+      { name: 'textures/holo_lite/palette.png', data: makePNG(side, side, rgba) },
+    ];
+    const behavior = {
+      format_version: 2,
+      header: {
+        name: o.name + ' (botones)',
+        description: 'Usa una brújula para mover el holograma.',
+        uuid: uuidFor(o.name, 'bh'),
+        version: [1, 0, ver],
+        min_engine_version: [1, 21, 90],
+      },
+      modules: [{ type: 'script', language: 'javascript', entry: 'scripts/main.js', uuid: uuidFor(o.name, 'bs'), version: [1, 0, ver] }],
+      dependencies: [
+        { module_name: '@minecraft/server', version: '2.0.0' },
+        { module_name: '@minecraft/server-ui', version: '2.0.0' },
+        { uuid: manifest.header.uuid, version: manifest.header.version },
+      ],
+    };
+    const addon = [
+      ...files.map((f) => ({ name: 'holograma_RP/' + f.name, data: f.data })),
+      { name: 'holograma_BP/manifest.json', data: j(behavior) },
+      { name: 'holograma_BP/pack_icon.png', data: files[1].data },
+      { name: 'holograma_BP/scripts/main.js', data: enc.encode('const LISTA = ' + JSON.stringify(o.list || '') + ';\n' + MOD_JS) },
+    ];
+    return { files: addon, zip: makeZip(addon), stats: { total: col.total, cubes: cubes.length, types: col.palette.length }, palette: col.palette, blocks: col.blocks };
+  }
+
+  // ---------- Mundo .mcworld (zip + LevelDB de Bedrock) ----------
+  async function inflate(u8, format) {
+    const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream(format));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  }
+
+  async function zipEntries(file) {
+    const bytes = async (a, n) => new Uint8Array(await file.slice(a, a + n).arrayBuffer());
+    const view = (u) => new DataView(u.buffer, u.byteOffset, u.byteLength);
+    const tailAt = Math.max(0, file.size - 65557 - 20);
+    const tail = await bytes(tailAt, file.size - tailAt);
+    const tv = view(tail);
+    let e = tail.length - 22;
+    while (e >= 0 && tv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('El archivo no es un .mcworld válido.');
+    let count = tv.getUint16(e + 10, true), size = tv.getUint32(e + 12, true), start = tv.getUint32(e + 16, true);
+    if ((count === 0xffff || size === 0xffffffff || start === 0xffffffff) && e >= 20 && tv.getUint32(e - 20, true) === 0x07064b50) {
+      const z = view(await bytes(Number(tv.getBigUint64(e - 12, true)), 56));
+      count = Number(z.getBigUint64(32, true)); size = Number(z.getBigUint64(40, true)); start = Number(z.getBigUint64(48, true));
+    }
+    const cd = await bytes(start, size), c = view(cd), td = new TextDecoder(), out = [];
+    for (let p = 0, i = 0; i < count; i++) {
+      const method = c.getUint16(p + 10, true);
+      let csize = c.getUint32(p + 20, true), usize = c.getUint32(p + 24, true), at = c.getUint32(p + 42, true);
+      const nl = c.getUint16(p + 28, true), xl = c.getUint16(p + 30, true), cl = c.getUint16(p + 32, true);
+      const name = td.decode(cd.subarray(p + 46, p + 46 + nl)).replace(/\\/g, '/');
+      for (let x = p + 46 + nl; x + 4 <= p + 46 + nl + xl; x += 4 + c.getUint16(x + 2, true)) {
+        if (c.getUint16(x, true) !== 1) continue; // zip64
+        let q = x + 4;
+        const next = () => { const v = Number(c.getBigUint64(q, true)); q += 8; return v; };
+        if (usize === 0xffffffff) usize = next();
+        if (csize === 0xffffffff) csize = next();
+        if (at === 0xffffffff) at = next();
+      }
+      out.push({
+        name,
+        read: async () => {
+          const h = view(await bytes(at, 30));
+          const data = await bytes(at + 30 + h.getUint16(26, true) + h.getUint16(28, true), csize);
+          if (method === 0) return data;
+          if (method === 8) return inflate(data, 'deflate-raw');
+          throw new Error('Compresión de zip no soportada.');
+        },
+      });
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  }
+
+  function varint(u8, o) {
+    let v = 0, m = 1, b;
+    do { b = u8[o.p++]; v += (b & 127) * m; m *= 128; } while (b & 128);
+    return v;
+  }
+  const bin = (u8) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return s; };
+
+  // Recorre todas las claves que pasan el filtro. Gana el número de secuencia más alto.
+  async function scanDB(files, want, progress) {
+    const found = new Map();
+    const put = (key, seq, val) => {
+      const old = found.get(key);
+      if (!old || seq >= old.seq) found.set(key, { seq, val: val && val.slice() });
+    };
+    async function block(file, off, size) {
+      const data = file.subarray(off, off + size), type = file[off + size];
+      if (type === 0) return data;
+      if (type === 2) return inflate(data, 'deflate');
+      if (type === 4) return inflate(data, 'deflate-raw');
+      throw new Error('Compresión de la base de datos no soportada (' + type + ').');
+    }
+    function entries(b, fn) {
+      const n = new DataView(b.buffer, b.byteOffset + b.length - 4, 4).getUint32(0, true);
+      const end = b.length - 4 - n * 4, o = { p: 0 };
+      let key = new Uint8Array(0);
+      while (o.p < end) {
+        const shared = varint(b, o), rest = varint(b, o), len = varint(b, o);
+        const k = new Uint8Array(shared + rest);
+        k.set(key.subarray(0, shared)); k.set(b.subarray(o.p, o.p + rest), shared);
+        o.p += rest; key = k;
+        fn(k, b.subarray(o.p, o.p + len));
+        o.p += len;
+      }
+    }
+    async function table(f) {
+      if (f.length < 48) return;
+      const o = { p: f.length - 48 };
+      varint(f, o); varint(f, o);
+      const io = varint(f, o), is = varint(f, o);
+      const handles = [];
+      entries(await block(f, io, is), (k, v) => { const h = { p: 0 }; handles.push([varint(v, h), varint(v, h)]); });
+      for (const [off, size] of handles) {
+        entries(await block(f, off, size), (ik, v) => {
+          if (ik.length < 8) return;
+          const key = bin(ik.subarray(0, ik.length - 8));
+          if (!want(key)) return;
+          const t = new DataView(ik.buffer, ik.byteOffset + ik.length - 8, 8).getBigUint64(0, true);
+          put(key, Number(t >> 8n), Number(t & 255n) === 1 ? v : null);
+        });
+      }
+    }
+    function log(f) {
+      const dv = new DataView(f.buffer, f.byteOffset, f.byteLength);
+      let parts = [];
+      const batch = () => {
+        const b = new Uint8Array(parts.reduce((a, x) => a + x.length, 0));
+        let at = 0;
+        for (const x of parts) { b.set(x, at); at += x.length; }
+        parts = [];
+        if (b.length < 12) return;
+        const d = new DataView(b.buffer);
+        let seq = Number(d.getBigUint64(0, true));
+        const o = { p: 12 };
+        for (let i = d.getUint32(8, true); i > 0 && o.p < b.length; i--, seq++) {
+          const tag = b[o.p++], kl = varint(b, o), key = bin(b.subarray(o.p, o.p + kl));
+          o.p += kl;
+          let val = null;
+          if (tag === 1) { const vl = varint(b, o); val = b.subarray(o.p, o.p + vl); o.p += vl; }
+          if (want(key)) put(key, seq, val);
+        }
+      };
+      for (let p = 0; p + 7 <= f.length;) {
+        const left = 32768 - (p % 32768);
+        if (left < 7) { p += left; continue; }
+        const len = dv.getUint16(p + 4, true), type = f[p + 6];
+        if (type === 0 || p + 7 + len > f.length) { p += left; continue; }
+        if (type === 1 || type === 2) parts = [];
+        parts.push(f.subarray(p + 7, p + 7 + len));
+        if (type === 1 || type === 4) batch();
+        p += 7 + len;
+      }
+    }
+    for (let i = 0; i < files.length; i++) {
+      if (progress) progress(i + 1, files.length);
+      const data = await files[i].read();
+      if (/\.log$/i.test(files[i].name)) log(data); else await table(data);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    return found;
+  }
+
+  function decodeSubChunk(u8) {
+    const ver = u8[0];
+    let p = 1, layers = 1;
+    if (ver === 8 || ver === 9) { layers = u8[p++]; if (ver === 9) p++; }
+    else if (ver !== 1) throw new Error('Este mundo usa un formato muy antiguo. Ábrelo en la versión actual, camina por la construcción y expórtalo de nuevo.');
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const out = [];
+    for (let l = 0; l < layers; l++) {
+      const bits = u8[p++] >> 1;
+      const idx = new Uint16Array(4096);
+      let n = 1;
+      if (bits) {
+        const per = Math.floor(32 / bits), mask = (1 << bits) - 1;
+        for (let i = 0; i < 4096; p += 4) {
+          const w = dv.getUint32(p, true);
+          for (let k = 0; k < per && i < 4096; k++, i++) idx[i] = (w >>> (k * bits)) & mask;
+        }
+        n = dv.getInt32(p, true); p += 4;
+      }
+      const pal = [], cur = { p };
+      for (let i = 0; i < n; i++) pal.push(parseNBT(u8, cur));
+      p = cur.p;
+      out.push({ idx, pal });
+    }
+    return out;
+  }
+
+  const le32 = (s, o) => (s.charCodeAt(o) | (s.charCodeAt(o + 1) << 8) | (s.charCodeAt(o + 2) << 16) | (s.charCodeAt(o + 3) << 24));
+
+  async function openWorld(file, progress) {
+    const all = await zipEntries(file);
+    const files = all.filter((f) => /(^|\/)db\/[^/]+\.(ldb|sst|log)$/i.test(f.name));
+    if (!files.length) throw new Error('No encontré la base de datos del mundo dentro del archivo.');
+    const base = await scanDB(files, (k) => k.startsWith('structuretemplate_') || k === '~local_player', progress);
+    const saved = [];
+    let player = null;
+    for (const [k, e] of base) {
+      if (!e.val) continue;
+      if (k === '~local_player') {
+        const n = parseNBT(e.val);
+        if (n.Pos) player = { x: Math.floor(n.Pos[0]), y: Math.floor(n.Pos[1] - 1.62), z: Math.floor(n.Pos[2]), dim: n.DimensionId || 0 };
+      } else {
+        const name = new TextDecoder().decode(Uint8Array.from(k.slice(18), (c) => c.charCodeAt(0)));
+        saved.push({ name, data: e.val });
+      }
+    }
+
+    async function area(a, b, dim, progress2) {
+      const lo = [0, 1, 2].map((i) => Math.min(a[i], b[i])), hi = [0, 1, 2].map((i) => Math.max(a[i], b[i]));
+      const [sx, sy, sz] = [0, 1, 2].map((i) => hi[i] - lo[i] + 1);
+      if (sx * sy * sz > 600000 || sx > 256 || sz > 256) throw new Error('La zona es demasiado grande. Máximo 256 de ancho y 600,000 bloques en total.');
+      if (lo[1] < -64 || hi[1] > 319) throw new Error('La altura Y debe estar entre -64 y 319.');
+      const head = dim ? 12 : 8;
+      const want = (k) => {
+        if (k.length !== head + 1 && k.length !== head + 2) return false;
+        const tag = k.charCodeAt(head);
+        if (!((tag === 47 && k.length === head + 2) || (tag === 49 && k.length === head + 1))) return false;
+        if (dim && le32(k, 8) !== dim) return false;
+        const cx = le32(k, 0), cz = le32(k, 4);
+        return cx >= (lo[0] >> 4) && cx <= (hi[0] >> 4) && cz >= (lo[2] >> 4) && cz <= (hi[2] >> 4);
+      };
+      const db = await scanDB(files, want, progress2);
+      const names = ['minecraft:air'], states = [{}], ids = new Map();
+      const indices = new Int32Array(sx * sy * sz), water = new Int32Array(sx * sy * sz).fill(-1), entities = new Map();
+      const id = (blk) => {
+        if (blk.name === 'minecraft:air') return 0;
+        const key = blk.name + JSON.stringify(blk.states || {});
+        if (!ids.has(key)) { ids.set(key, names.length); names.push(blk.name); states.push(blk.states || {}); }
+        return ids.get(key);
+      };
+      const at = (x, y, z) => ((x - lo[0]) * sy + (y - lo[1])) * sz + (z - lo[2]);
+      const inside = (x, y, z) => x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2];
+      let chunks = 0;
+      for (const [k, e] of db) {
+        if (!e.val) continue;
+        if (k.charCodeAt(head) === 49) {
+          const cur = { p: 0 };
+          while (cur.p < e.val.length) {
+            const be = parseNBT(e.val, cur);
+            if (inside(be.x, be.y, be.z)) entities.set(at(be.x, be.y, be.z), be);
+          }
+          continue;
+        }
+        const cx = le32(k, 0) * 16, cz = le32(k, 4) * 16, cy = ((k.charCodeAt(head + 1) << 24) >> 24) * 16;
+        if (cy + 15 < lo[1] || cy > hi[1]) continue;
+        chunks++;
+        decodeSubChunk(e.val).slice(0, 2).forEach((layer, l) => {
+          const map = layer.pal.map(id);
+          for (let i = 0; i < 4096; i++) {
+            const x = cx + (i >> 8), z = cz + ((i >> 4) & 15), y = cy + (i & 15);
+            if (inside(x, y, z)) (l ? water : indices)[at(x, y, z)] = map[layer.idx[i]];
+          }
+        });
+      }
+      if (!chunks || !indices.some((v) => v > 0)) throw new Error('No encontré bloques en esa zona. Revisa las coordenadas y la dimensión.');
+      return { sx, sy, sz, indices, water, names, states, entities };
+    }
+    return { saved, player, area };
+  }
+
+  // ---------- Materiales ----------
+  const WOOD = { oak: 'roble', spruce: 'abeto', birch: 'abedul', jungle: 'jungla', acacia: 'acacia', dark_oak: 'roble oscuro', darkoak: 'roble oscuro', mangrove: 'mangle', cherry: 'cerezo', bamboo: 'bambú', crimson: 'carmesí', warped: 'distorsionado', pale_oak: 'roble pálido' };
+  const COLOR = { white: 'blanco', light_gray: 'gris claro', gray: 'gris', black: 'negro', brown: 'marrón', red: 'rojo', orange: 'naranja', yellow: 'amarillo', lime: 'verde lima', green: 'verde', cyan: 'cian', light_blue: 'azul claro', blue: 'azul', purple: 'morado', magenta: 'magenta', pink: 'rosa' };
+  const WFORM = { planks: 'Tablones', log: 'Tronco', wood: 'Madera', stairs: 'Escaleras', slab: 'Losa', fence: 'Valla', fence_gate: 'Puerta de valla', door: 'Puerta', trapdoor: 'Trampilla', leaves: 'Hojas', sign: 'Cartel', hanging_sign: 'Cartel colgante', button: 'Botón', pressure_plate: 'Placa de presión', sapling: 'Brote' };
+  const CFORM = { wool: 'Lana', carpet: 'Alfombra', concrete: 'Concreto', concrete_powder: 'Cemento', terracotta: 'Terracota', stained_glass: 'Cristal', stained_glass_pane: 'Panel de cristal', bed: 'Cama', candle: 'Vela', glazed_terracotta: 'Terracota vidriada', shulker_box: 'Caja de shulker', banner: 'Estandarte' };
+  const NAMES = {
+    stone: 'Piedra', cobblestone: 'Roca', stone_bricks: 'Ladrillos de piedra', dirt: 'Tierra', grass_block: 'Bloque de pasto', sand: 'Arena', gravel: 'Grava', sandstone: 'Arenisca',
+    glass: 'Cristal', glass_pane: 'Panel de cristal', brick_block: 'Ladrillos', bricks: 'Ladrillos', bookshelf: 'Librero', crafting_table: 'Mesa de trabajo', furnace: 'Horno', chest: 'Cofre', trapped_chest: 'Cofre trampa',
+    barrel: 'Barril', torch: 'Antorcha', lantern: 'Farol', ladder: 'Escalera de mano', wooden_door: 'Puerta de roble', trapdoor: 'Trampilla de roble', fence_gate: 'Puerta de valla de roble', bed: 'Cama',
+    water_bucket: 'Cubeta de agua', lava_bucket: 'Cubeta de lava', redstone: 'Polvo de redstone', redstone_torch: 'Antorcha de redstone', repeater: 'Repetidor', comparator: 'Comparador',
+    iron_door: 'Puerta de hierro', iron_bars: 'Barrotes de hierro', quartz_block: 'Bloque de cuarzo', obsidian: 'Obsidiana', glowstone: 'Piedra luminosa', hay_block: 'Fardo de heno', flower_pot: 'Maceta',
+    wheat_seeds: 'Semillas de trigo', carrot: 'Zanahoria', potato: 'Papa', sugar_cane: 'Caña de azúcar', string: 'Hilo', item_frame: 'Marco', frame: 'Marco', glow_frame: 'Marco luminoso',
+    cobblestone_wall: 'Muro de roca', stone_stairs: 'Escaleras de roca', smooth_stone: 'Piedra lisa', deepslate: 'Pizarra profunda', andesite: 'Andesita', diorite: 'Diorita', granite: 'Granito',
+    iron_block: 'Bloque de hierro', gold_block: 'Bloque de oro', diamond_block: 'Bloque de diamante', iron_ingot: 'Lingote de hierro', gold_ingot: 'Lingote de oro', diamond: 'Diamante', coal: 'Carbón', bread: 'Pan', stick: 'Palo', snow_layer: 'Capa de nieve',
+  };
+  function itemName(id) {
+    const n = id.replace(/^minecraft:/, '');
+    if (NAMES[n]) return NAMES[n];
+    const s = n.replace(/^stripped_/, ''), pre = s !== n ? ' sin corteza' : '';
+    for (const w in WOOD) if (s.startsWith(w + '_') && WFORM[s.slice(w.length + 1)]) return WFORM[s.slice(w.length + 1)] + ' de ' + WOOD[w] + pre;
+    for (const c in COLOR) if (s.startsWith(c + '_') && CFORM[s.slice(c.length + 1)]) {
+      const f = CFORM[s.slice(c.length + 1)];
+      return f + ' ' + (/^(Lana|Alfombra|Terracota|Cama|Vela|Caja)/.test(f) ? COLOR[c].replace(/o$/, 'a') : COLOR[c]);
+    }
+    const t = n.replace(/_/g, ' ');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
+  // Qué item(s) hacen falta para colocar un bloque: [[id, cantidad]]
+  function itemsFor(name, s, be) {
+    let n = name.replace(/^minecraft:/, '');
+    if (/^(air|structure_void|light_block.*|barrier|fire|soul_fire|portal|end_portal|moving_block|piston_?arm_?collision|sticky_piston_arm_collision|bubble_column)$/.test(n)) return [];
+    if (/^(flowing_)?(water|lava)$/.test(n)) return s.liquid_depth ? [] : [[n.replace('flowing_', '') + '_bucket', 1]];
+    if (s.upper_block_bit && !/trapdoor/.test(n)) return []; // mitad superior de puertas y plantas
+    if (s.head_piece_bit) return [];
+    if (n === 'bed') return [[be && be.color !== undefined ? ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black'][be.color] + '_bed' : 'bed', 1]];
+    let q = 1;
+    if (/double_.*slab|_double_slab$/.test(n)) { n = n.replace('double_', ''); q = 2; }
+    if (n === 'snow_layer') q = (s.height || 0) + 1;
+    if (/candle$/.test(n)) q = (s.candles || 0) + 1;
+    if (n === 'sea_pickle') q = (s.cluster_count || 0) + 1;
+    const alias = { redstone_wire: 'redstone', unlit_redstone_torch: 'redstone_torch', unpowered_repeater: 'repeater', powered_repeater: 'repeater', unpowered_comparator: 'comparator', powered_comparator: 'comparator',
+      lit_furnace: 'furnace', lit_blast_furnace: 'blast_furnace', lit_smoker: 'smoker', lit_redstone_lamp: 'redstone_lamp', daylight_detector_inverted: 'daylight_detector', wheat: 'wheat_seeds', carrots: 'carrot', potatoes: 'potato',
+      beetroot: 'beetroot_seeds', reeds: 'sugar_cane', trip_wire: 'string', tripWire: 'string', farmland: 'dirt', grass_path: 'dirt', melon_stem: 'melon_seeds', pumpkin_stem: 'pumpkin_seeds', standing_sign: 'oak_sign', wall_sign: 'oak_sign', standing_banner: 'banner', wall_banner: 'banner' };
+    n = alias[n] || n.replace(/_(standing|wall)_sign$/, '_sign').replace(/^darkoak/, 'dark_oak');
+    const out = [[n, q]];
+    if (n === 'flower_pot' && be && be.PlantBlock && be.PlantBlock.name) out.push([be.PlantBlock.name.replace('minecraft:', ''), 1]);
+    return out;
+  }
+
+  function materialList(st, ignore) {
+    const ign = new Set(ignore || []);
+    const blocks = new Map(), stored = new Map();
+    const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+    const ents = st.entities || new Map();
+    for (let i = 0; i < st.indices.length; i++) {
+      for (const layer of [st.indices, st.water]) {
+        const k = layer ? layer[i] : -1;
+        if (k < 0 || ign.has(st.names[k])) continue;
+        const be = layer === st.indices ? ents.get(i) : undefined;
+        for (const [n, q] of itemsFor(st.names[k], (st.states && st.states[k]) || {}, be)) add(blocks, n, q);
+      }
+    }
+    for (const be of ents.values()) {
+      for (const it of [...(be.Items || []), be.Item, be.RecordItem, be.book]) {
+        if (it && it.Name) add(stored, it.Name.replace('minecraft:', ''), it.Count || 1);
+      }
+    }
+    const sort = (m) => [...m].sort((a, b) => b[1] - a[1]);
+    return { blocks: sort(blocks), stored: sort(stored) };
+  }
+
+
+  const api = { openWorld, materialList, itemName, parseNBT, parseStructure, blockColor, collect, buildPack, makeZip, makePNG, crc32, IGNORE_DEFAULT };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.HoloCore = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+let st=null,rot=0,lastBlocks=null,lastPalette=null,lastBlob=null;
+
+function setErr(t){const e=$('err');e.textContent=t||'';e.hidden=!t;}
+
+let world=null,source='',matText='';
+const TERRAIN=['grass_block','grass','dirt','short_grass','tallgrass','tall_grass','fern','large_fern','double_plant','snow_layer','dandelion','yellow_flower','poppy','red_flower','leaf_litter','bush'].map(n=>'minecraft:'+n);
+let ignored=[];
+
+function info(t){const e=$('load');e.textContent=t||'';e.hidden=!t;}
+const hideResult=()=>{st=null;['m3','m4'].forEach(i=>$(i).hidden=true);};
+
+function use(s,name){
+  st=s;
+  $('pname').value=name.replace(/[^\p{L}\p{N} ._-]/gu,'').slice(0,40)||'Mi holograma';
+  $('ox').value=0;$('oy').value=0;$('oz').value=0;
+  ['m3','m4'].forEach(i=>$(i).hidden=false);
+  refresh();
+  $('m3').scrollIntoView({behavior:'smooth'});
+}
+
+$('file').addEventListener('change',async ev=>{
+  const f=ev.target.files[0];if(!f)return;
+  setErr('');$('fname').textContent=f.name;source=f.name.replace(/\.[^.]+$/,'');
+  world=null;hideResult();$('choose').hidden=true;
+  try{
+    if(!window.DecompressionStream)throw new Error('Tu navegador es muy antiguo. Actualízalo o usa Chrome.');
+    info('Leyendo…');
+    const sig=new Uint8Array(await f.slice(0,4).arrayBuffer());
+    if(sig[0]===0x50&&sig[1]===0x4b){
+      world=await HoloCore.openWorld(f,(i,n)=>info(`Leyendo el mundo… ${i} de ${n}`));
+      const sel=$('saved');sel.textContent='';
+      world.saved.forEach((s,i)=>sel.add(new Option(s.name.replace(/^mystructure:/,''),i)));
+      $('savedBox').hidden=!world.saved.length;
+      const p=world.player;
+      $('ppos').textContent=p?`Cuando guardaste el mundo estabas en X ${p.x}, Y ${p.y}, Z ${p.z}.`:'';
+      if(p)$('dim').value=p.dim;
+      $('choose').hidden=false;
+    }else{
+      ignored=[];
+      use(HoloCore.parseStructure(new Uint8Array(await f.arrayBuffer())),source);
+    }
+  }catch(e){setErr('No pude leer ese archivo: '+e.message);}
+  info('');
+});
+
+$('useSaved').onclick=()=>{
+  setErr('');
+  try{
+    const s=world.saved[+$('saved').value];
+    ignored=[];
+    use(HoloCore.parseStructure(s.data),s.name.replace(/^mystructure:/,''));
+  }catch(e){hideResult();setErr('No pude leer esa estructura: '+e.message);$('err').scrollIntoView();}
+};
+
+$('useArea').onclick=async()=>{
+  setErr('');hideResult();
+  const v=['x1','y1','z1','x2','y2','z2'].map(i=>$(i).value.trim()===''?NaN:Math.floor(+$(i).value));
+  if(v.some(Number.isNaN)){setErr('Llena las seis coordenadas.');$('err').scrollIntoView();return;}
+  const b=$('useArea');b.disabled=true;
+  try{
+    const s=await world.area(v.slice(0,3),v.slice(3),+$('dim').value,(i,n)=>{b.textContent=`Buscando bloques… ${i} de ${n}`;});
+    ignored=$('noterr').checked?TERRAIN:[];
+    if(ignored.length){const air=new Set(TERRAIN);for(let i=0;i<s.indices.length;i++)if(air.has(s.names[s.indices[i]]))s.indices[i]=0;}
+    use(s,source);
+  }catch(e){setErr(e.message);$('err').scrollIntoView();}
+  b.disabled=false;b.textContent='Usar esta zona';
+};
+
+function showMaterials(){
+  const m=HoloCore.materialList(st,ignored),box=$('mats');
+  box.textContent='';matText='';
+  const stacks=(n,q)=>{
+    const max=/_bucket$|_bed$|^bed$|_door_item|shulker_box$|sword|pickaxe|_axe$|shovel|hoe$/.test(n)?1:/_sign$|^banner$|ender_pearl|snowball|^egg$|bucket$/.test(n)?16:64;
+    if(max===1||q<=max)return'';
+    const s=Math.floor(q/max),r=q%max;return`${s} stack${s>1?'s':''}${r?' + '+r:''}`;
+  };
+  const section=(title,rows)=>{
+    if(!rows.length)return;
+    const h=document.createElement('p');h.className='hint';h.textContent=title;box.append(h);
+    const t=document.createElement('table');t.className='mt';
+    matText+=(matText?'\n':'')+title+'\n';
+    for(const [n,q] of rows){
+      const tr=t.insertRow(),name=HoloCore.itemName(n),extra=stacks(n,q);
+      tr.insertCell().textContent=name;
+      const c=tr.insertCell();c.textContent=q.toLocaleString('es-MX');
+      if(extra){const sm=document.createElement('small');sm.textContent=` (${extra})`;c.append(sm);}
+      matText+=`- ${name}: ${q}${extra?' ('+extra+')':''}\n`;
+    }
+    box.append(t);
+  };
+  section('Para construir',m.blocks);
+  section('Dentro de cofres, marcos y otros',m.stored);
+  $('copymsg').textContent='';
+}
+
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(matText);$('copymsg').textContent='Lista copiada.';}
+  catch(e){$('copymsg').textContent='No se pudo copiar. Toma una captura de pantalla de la lista.';}
+};
+
+function opts(){
+  return{name:$('pname').value.trim()||'Holograma',opacity:+$('op').value/100,scale:+$('sc').value/100,
+    ox:Math.round(+$('ox').value)||0,oy:Math.round(+$('oy').value)||0,oz:Math.round(+$('oz').value)||0};
+}
+['op','sc'].forEach(i=>$(i).addEventListener('input',()=>{$(i+'v').textContent=$(i).value+'%';}));
+['ox','oy','oz'].forEach(i=>$(i).addEventListener('input',draw));
+document.querySelectorAll('[data-ax]').forEach(b=>b.addEventListener('click',()=>{
+  const i=$(b.dataset.ax);i.value=(Math.round(+i.value)||0)+(+b.dataset.d);
+}));
+$('ctr').onclick=()=>{if(!st)return;$('ox').value=Math.round(-(st.sx-1)/2);$('oz').value=Math.round(-(st.sz-1)/2);};
+$('rst').onclick=()=>{$('ox').value=0;$('oy').value=0;$('oz').value=0;};
+$('rl').onclick=()=>{rot=(rot+3)%4;draw();};
+$('rr').onclick=()=>{rot=(rot+1)%4;draw();};
+
+function refresh(){
+  if(!st)return;
+  const col=HoloCore.collect(st);
+  lastBlocks=col.blocks;lastPalette=col.palette;
+  $('stats').textContent=`Medidas: ${st.sx} × ${st.sy} × ${st.sz} bloques · ${col.total.toLocaleString('es')} bloques · ${col.palette.length} tipos`;
+  const w=$('warn');
+  if(col.blocks.length>25000){w.textContent='Es una estructura muy grande y puede ir lenta en el juego. Conviene dividirla en partes.';w.hidden=false;}else w.hidden=true;
+  showMaterials();
+  draw();
+}
+
+function draw(){
+  const cv=$('cv');if(!cv||!lastBlocks)return;
+  const dpr=window.devicePixelRatio||1,W=cv.clientWidth||320,H=cv.clientHeight||260;
+  cv.width=W*dpr;cv.height=H*dpr;
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const {sx,sy,sz}=st;
+  const rotp=(x,z)=>{switch(rot){case 0:return[x,z];case 1:return[sz-1-z,x];case 2:return[sx-1-x,sz-1-z];default:return[z,sx-1-x];}};
+  const dx=(rot%2?sz:sx),dz=(rot%2?sx:sz);
+  const c30=0.866,s30=0.5;
+  const extW=(dx+dz)*c30,extH=(dx+dz)*s30+sy;
+  const S=Math.max(1,Math.min((W-20)/extW,(H-20)/extH));
+  const items=lastBlocks.map(b=>{const [rx,rz]=rotp(b.x,b.z);return{rx,rz,y:b.y,c:b.c};});
+  items.sort((a,b)=>(a.rx+a.rz)-(b.rx+b.rz)||a.y-b.y);
+  const top=H/2-extH*S/2+4;
+  const P=(x,y,z)=>[W/2+(x-z)*c30*S,top+((x+z)*s30+(sy-y))*S];
+  const shade=(rgb,k)=>`rgb(${Math.round(rgb[0]*k)},${Math.round(rgb[1]*k)},${Math.round(rgb[2]*k)})`;
+  for(const it of items){
+    const rgb=lastPalette[it.c].rgb,x=it.rx,y=it.y,z=it.rz;
+    // cara superior
+    g.fillStyle=shade(rgb,1);g.beginPath();
+    let p=P(x,y+1,z);g.moveTo(p[0],p[1]);p=P(x+1,y+1,z);g.lineTo(p[0],p[1]);p=P(x+1,y+1,z+1);g.lineTo(p[0],p[1]);p=P(x,y+1,z+1);g.lineTo(p[0],p[1]);g.fill();
+    // cara izquierda (z+1)
+    g.fillStyle=shade(rgb,.78);g.beginPath();
+    p=P(x,y+1,z+1);g.moveTo(p[0],p[1]);p=P(x+1,y+1,z+1);g.lineTo(p[0],p[1]);p=P(x+1,y,z+1);g.lineTo(p[0],p[1]);p=P(x,y,z+1);g.lineTo(p[0],p[1]);g.fill();
+    // cara derecha (x+1)
+    g.fillStyle=shade(rgb,.6);g.beginPath();
+    p=P(x+1,y+1,z);g.moveTo(p[0],p[1]);p=P(x+1,y+1,z+1);g.lineTo(p[0],p[1]);p=P(x+1,y,z+1);g.lineTo(p[0],p[1]);p=P(x+1,y,z);g.lineTo(p[0],p[1]);g.fill();
+  }
+}
+window.addEventListener('resize',draw);
+
+function safeName(n){return(n.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'holograma').slice(0,60);}
+
+function offerLink(blob,fname){
+  if(lastBlob)URL.revokeObjectURL(lastBlob);
+  lastBlob=URL.createObjectURL(blob);
+  const a=$('fb');a.href=lastBlob;a.download=fname;a.hidden=false;
+}
+
+$('go').onclick=async()=>{
+  if(!st)return;
+  const btn=$('go'),msg=$('dmsg');
+  btn.disabled=true;msg.className='msg';msg.textContent='Generando…';
+  try{
+    await new Promise(r=>setTimeout(r,30));
+    const o=opts();o.list=matText;
+    const pack=HoloCore.buildPack(st,o);
+    const base=safeName(o.name);
+    const blob=new Blob([pack.zip],{type:'application/octet-stream'});
+    offerLink(blob,base+'.mcaddon');
+    $('fb').click();
+    msg.className='msg okc';msg.textContent='Listo. Si no se descargó, toca el enlace de abajo.';
+  }catch(e){msg.className='msg err';msg.textContent='Error al generar: '+e.message;}
+  btn.disabled=false;
+};
+})();
+</script>
+<script>
+(function(){
+'use strict';
+const box=document.getElementById('installBox'),btn=document.getElementById('install'),help=document.getElementById('installHelp');
+let prompt=null;
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)box.hidden=true;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e;});
+addEventListener('appinstalled',()=>{box.hidden=true;});
+btn.onclick=async()=>{
+  if(prompt){const p=prompt;prompt=null;p.prompt();return;}
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  help.textContent=ios?'En Safari toca Compartir y luego "Agregar a inicio".':'Abre el menú del navegador (⋮) y toca "Instalar app" o "Agregar a pantalla principal".';
+  help.hidden=false;
+};
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
