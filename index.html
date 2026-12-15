@@ -43,9 +43,9 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
 <ol>
 <li>En Minecraft, exporta tu mundo: te da un archivo <code>.mcworld</code>.</li>
 <li>Súbelo aquí y elige la construcción: una guardada con Structure Block, o las coordenadas de dos esquinas.</li>
-<li>Ajusta las opciones y descarga el pack (<code>.mcpack</code>) o el mod (<code>.mcaddon</code>).</li>
-<li>Edita tu mundo y activa el pack: el <code>.mcpack</code> va en "Paquetes de recursos"; el <code>.mcaddon</code> en "Paquetes de comportamiento" (el de recursos se activa junto).</li>
-<li>Pon un armor stand mirando al norte. Con el <code>.mcpack</code> usa la cruz de arriba para mover el holograma; con el <code>.mcaddon</code> <b>tócalo</b> y salen las flechas y los materiales.</li>
+<li>Ajusta las opciones y descarga el pack (<code>.mcpack</code>).</li>
+<li>Edita tu mundo y activa el pack en "Paquetes de recursos".</li>
+<li>Pon un armor stand mirando al norte, en la esquina de la construcción. Dentro del juego aparece arriba una cruz: tócala y salen las flechas para mover el holograma.</li>
 </ol>
 </div>
 </main>
@@ -109,11 +109,6 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
 .stk{position:sticky;top:0;z-index:5;background:var(--card);padding:6px 0 8px;margin:0 -2px}
 .mv2{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}
 .mvh{font-weight:600;font-size:.95rem;margin-bottom:8px}.mvh .hint{font-weight:400;margin-left:6px;font-variant-numeric:tabular-nums}
-.dpad{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-areas:". f ." "l . r" ". b .";gap:8px}
-.dpad button,.udr button{touch-action:manipulation;user-select:none;-webkit-user-select:none;padding:9px 4px;font-weight:700;font-size:1.05rem;line-height:1.1}
-.dpad button small{display:block;font-weight:500;font-size:.7rem;color:var(--mut);margin-top:2px}
-.udr{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.hold:active{background:var(--line)}
 .mvt{display:flex;gap:8px;margin-top:12px}.mvt button{flex:1}
 </style>
 <main id="m3" style="padding-top:0;padding-bottom:0" hidden>
@@ -122,7 +117,7 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
 <div class="row"><label for="pname">Nombre del pack</label><input type="text" id="pname" value="Mi holograma" maxlength="40"></div>
 <div class="row"><label for="op">Transparencia</label><input type="range" id="op" min="20" max="90" value="60"><span class="val" id="opv">60%</span></div>
 <div class="row"><label for="sc">Tamaño de los bloques</label><input type="range" id="sc" min="80" max="100" value="98"><span class="val" id="scv">98%</span></div>
-<p class="hint">Mueve la estructura con los botones de la vista previa: así empieza en el juego. Para que quede orientada como el original, el armor stand debe mirar al norte.</p>
+<p class="hint">Dentro del juego mueves el holograma con las flechas en pantalla. Para que quede orientado como el original, el armor stand debe mirar al norte.</p>
 </div>
 
 <div class="card">
@@ -132,26 +127,6 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
 <div class="row" style="justify-content:center;margin:8px 0 0">
 <button class="btn2" id="rl">⟲ Girar</button><button class="btn2" id="rr">Girar ⟳</button>
 </div>
-</div>
-<div class="mv2">
-<div class="mvh">Mover la estructura <span class="hint" id="offtxt"></span></div>
-<div class="dpad">
-<button class="btn2 hold" data-ax="oz" data-d="-1" style="grid-area:f" aria-label="Adelante">▲<small>Adelante</small></button>
-<button class="btn2 hold" data-ax="ox" data-d="-1" style="grid-area:l" aria-label="Izquierda">◀<small>Izquierda</small></button>
-<button class="btn2 hold" data-ax="ox" data-d="1" style="grid-area:r" aria-label="Derecha">▶<small>Derecha</small></button>
-<button class="btn2 hold" data-ax="oz" data-d="1" style="grid-area:b" aria-label="Atrás">▼<small>Atrás</small></button>
-</div>
-<div class="udr">
-<button class="btn2 hold" data-ax="oy" data-d="1" aria-label="Arriba">⬆ Arriba</button>
-<button class="btn2 hold" data-ax="oy" data-d="-1" aria-label="Abajo">⬇ Abajo</button>
-</div>
-<div class="three" style="margin-top:10px">
-<div><label for="ox">Derecha (X)</label><input type="number" id="ox" value="0" step="1"></div>
-<div><label for="oy">Arriba (Y)</label><input type="number" id="oy" value="0" step="1"></div>
-<div><label for="oz">Atrás (Z)</label><input type="number" id="oz" value="0" step="1"></div>
-</div>
-<div class="mvt"><button class="btn2" id="ctr">Centrar en el soporte</button><button class="btn2" id="rst">Reiniciar</button></div>
-<p class="hint">Se ve como si el armor stand (cuadro dorado) mirara al norte. "Adelante" es hacia el norte. Dentro del juego, los botones del .mcpack mueven hacia donde miras.</p>
 </div>
 <p class="msg" id="stats"></p>
 <p class="msg warnc" id="warn" hidden></p>
@@ -168,16 +143,15 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
 <main id="m4" style="padding-top:0" hidden>
 <div class="card">
 <h2>4. Descargar</h2>
-<button class="btn" id="gopack">Descargar .mcpack (botones en pantalla)</button>
-<button class="btn" id="go" style="margin-top:10px;background:var(--card);color:var(--ink);border:1px solid var(--line)">Descargar .mcaddon (menú al tocar el armor stand)</button>
+<button class="btn" id="go">Generar y descargar .mcpack</button>
 <p class="msg" id="dmsg"></p>
 <a class="fb" id="fb" hidden>Si no se descargó, toca aquí</a>
 </div>
 <div class="card">
 <h2>Importante</h2>
 <ul class="lim" style="margin:0;padding-left:18px">
-<li>Abre el archivo descargado para importarlo en Minecraft. El <code>.mcpack</code> es un solo resource pack, como el de HoloPrint: actívalo en "Paquetes de recursos" del mundo y no necesita scripts ni experimentos.</li>
-<li>Con el <code>.mcpack</code>, en pantallas táctiles aparece arriba, junto a los botones del menú, un botón con una cruz. Tócalo para abrir las flechas (adelante, atrás, izquierda, derecha, arriba, abajo). Se mueve hacia donde miras y, si mantienes apretado, se repite. En PC no hay botones: usa la posición de la vista previa o el <code>.mcaddon</code>.</li>
+<li>Abre el archivo <code>.mcpack</code> descargado para importarlo en Minecraft. Es un solo resource pack, como el de HoloPrint: no necesita scripts ni experimentos.</li>
+<li>En pantallas táctiles aparece arriba, junto a los botones del menú, un botón con una cruz. Tócalo para abrir las flechas (adelante, atrás, izquierda, derecha, arriba, abajo). Se mueve hacia donde miras y, si mantienes apretado, se repite.</li>
 <li>Pon el armor stand mirando al norte, en la esquina de la construcción (la de menor X y menor Z). Si no cae exacto, ajústalo con los botones.</li>
 <li>Al activar el mod en un mundo, los logros de ese mundo se desactivan. Haz una copia del mundo antes.</li>
 <li>La lista de materiales sale dentro del juego. Cuenta lo colocado y lo guardado en cofres y marcos. No cuenta mobs, soportes para armadura ni cuadros. Si un nombre sale en inglés, es el nombre interno del bloque.</li>
@@ -1256,8 +1230,7 @@ const hideResult=()=>{st=null;['m3','m4'].forEach(i=>$(i).hidden=true);};
 function use(s,name){
   st=s;
   $('pname').value=name.replace(/[^\p{L}\p{N} ._-]/gu,'').slice(0,40)||'Mi holograma';
-  $('ox').value=0;$('oy').value=0;$('oz').value=0;
-  ['m3','m4'].forEach(i=>$(i).hidden=false);
+    ['m3','m4'].forEach(i=>$(i).hidden=false);
   refresh();
   $('m3').scrollIntoView({behavior:'smooth'});
 }
@@ -1318,24 +1291,10 @@ function showMaterials(){
 
 function opts(){
   return{name:$('pname').value.trim()||'Holograma',opacity:+$('op').value/100,scale:+$('sc').value/100,
-    ox:Math.round(+$('ox').value)||0,oy:Math.round(+$('oy').value)||0,oz:Math.round(+$('oz').value)||0};
+    ox:0,oy:0,oz:0};
 }
 ['op','sc'].forEach(i=>$(i).addEventListener('input',()=>{$(i+'v').textContent=$(i).value+'%';}));
-const offs=()=>({x:Math.round(+$('ox').value)||0,y:Math.round(+$('oy').value)||0,z:Math.round(+$('oz').value)||0});
-function setOff(x,y,z){$('ox').value=x;$('oy').value=y;$('oz').value=z;draw();}
-['ox','oy','oz'].forEach(i=>$(i).addEventListener('input',draw));
-// Botones de mover: un toque mueve 1 bloque; manteniendo apretado se repite.
-document.querySelectorAll('[data-ax]').forEach(b=>{
-  const step=()=>{const i=$(b.dataset.ax);i.value=(Math.round(+i.value)||0)+(+b.dataset.d);draw();};
-  let t1=null,t2=null;
-  const stop=()=>{clearTimeout(t1);clearInterval(t2);t1=t2=null;};
-  b.addEventListener('pointerdown',e=>{if(e.button>0)return;e.preventDefault();stop();step();t1=setTimeout(()=>{t2=setInterval(step,80);},380);});
-  ['pointerup','pointerleave','pointercancel','blur'].forEach(ev=>b.addEventListener(ev,stop));
-  b.addEventListener('click',e=>{if(e.detail===0)step();}); // teclado
-  b.addEventListener('contextmenu',e=>e.preventDefault());
-});
-$('ctr').onclick=()=>{if(!st)return;setOff(-Math.floor(st.sx/2),$('oy').value,-Math.floor(st.sz/2));};
-$('rst').onclick=()=>setOff(0,0,0);
+const offs=()=>({x:0,y:0,z:0});
 $('rl').onclick=()=>{rot=(rot+3)%4;draw();};
 $('rr').onclick=()=>{rot=(rot+1)%4;draw();};
 
@@ -1353,7 +1312,6 @@ function refresh(){
 function draw(){
   const cv=$('cv');if(!cv||!lastBlocks)return;
   const o=offs();
-  $('offtxt').textContent=`X ${o.x} · Y ${o.y} · Z ${o.z}`;
   const dpr=window.devicePixelRatio||1,W=cv.clientWidth||320,H=cv.clientHeight||260;
   cv.width=W*dpr;cv.height=H*dpr;
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
@@ -1367,7 +1325,6 @@ function draw(){
   const extW=(dx+dz)*c30,extH=(dx+dz)*s30+sy;
   const S=Math.max(1,Math.min((W-20)/extW,(H-20)/extH));
   const items=lastBlocks.map(b=>{const [rx,rz]=rotp(b.x+o.x-x0,b.z+o.z-z0);return{rx,rz,y:b.y+o.y-y0,c:b.c};});
-  const [mx,mz]=rotp(-x0,-z0);
   items.sort((a,b)=>(a.rx+a.rz)-(b.rx+b.rz)||a.y-b.y);
   const top=H/2-extH*S/2+4;
   const P=(x,y,z)=>[W/2+(x-z)*c30*S,top+((x+z)*s30+(sy-y))*S];
@@ -1379,13 +1336,6 @@ function draw(){
     poly(shade(rgb,.6,a),[[x+1,y+1,z],[x+1,y+1,z+1],[x+1,y,z+1],[x+1,y,z]]);
   };
   for(const it of items)cube(lastPalette[it.c].rgb,1,it.rx,it.y,it.rz);
-  // El armor stand (2 de alto) se dibuja encima, translúcido y con contorno, para verlo aunque quede dentro.
-  for(let h=0;h<2;h++){
-    cube([245,180,30],.6,mx,-y0+h,mz);
-    g.strokeStyle='#b45309';g.lineWidth=1.5;g.beginPath();
-    [[mx,-y0+h+1,mz],[mx+1,-y0+h+1,mz],[mx+1,-y0+h+1,mz+1],[mx,-y0+h+1,mz+1]].forEach((q,i)=>{const t=P(...q);i?g.lineTo(t[0],t[1]):g.moveTo(t[0],t[1]);});
-    g.closePath();g.stroke();
-  }
 }
 window.addEventListener('resize',draw);
 
@@ -1397,24 +1347,20 @@ function offerLink(blob,fname){
   const a=$('fb');a.href=lastBlob;a.download=fname;a.hidden=false;
 }
 
-async function make(kind){
+$('go').onclick=async()=>{
   if(!st)return;
-  const btns=[$('go'),$('gopack')],msg=$('dmsg');
-  btns.forEach(b=>b.disabled=true);msg.className='msg';msg.textContent='Generando…';
+  const btn=$('go'),msg=$('dmsg');
+  btn.disabled=true;msg.className='msg';msg.textContent='Generando…';
   try{
     await new Promise(r=>setTimeout(r,30));
-    const o=opts();o.list=matText;
-    const base=safeName(o.name);
-    const pack=kind==='pack'?HoloCore.buildMcpack(st,o):HoloCore.buildPack(st,o);
-    const blob=new Blob([pack.zip],{type:'application/octet-stream'});
-    offerLink(blob,base+(kind==='pack'?'.mcpack':'.mcaddon'));
+    const o=opts();
+    const pack=HoloCore.buildMcpack(st,o);
+    offerLink(new Blob([pack.zip],{type:'application/octet-stream'}),safeName(o.name)+'.mcpack');
     $('fb').click();
     msg.className='msg okc';msg.textContent='Listo. Si no se descargó, toca el enlace de abajo.';
   }catch(e){msg.className='msg err';msg.textContent='Error al generar: '+e.message;}
-  btns.forEach(b=>b.disabled=false);
-}
-$('go').onclick=()=>make('addon');
-$('gopack').onclick=()=>make('pack');
+  btn.disabled=false;
+};
 })();
 </script>
 <script>
