@@ -115,22 +115,10 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
 <main id="m3" style="padding-top:0;padding-bottom:0" hidden>
 <div class="card">
 <h2>3. Opciones</h2>
-<div class="row"><label for="pname">Nombre del pack</label><input type="text" id="pname" value="Mi holograma" maxlength="40"></div>
-<div class="row"><label for="op">Transparencia</label><input type="range" id="op" min="20" max="90" value="60"><span class="val" id="opv">60%</span></div>
-<div class="row"><label for="sc">Tamaño de los bloques</label><input type="range" id="sc" min="80" max="100" value="98"><span class="val" id="scv">98%</span></div>
-<p class="hint">Dentro del juego mueves el holograma con las flechas en pantalla. Para que quede orientado como el original, el armor stand debe mirar al norte.</p>
-</div>
-
-<div class="card">
-<h2>Vista previa</h2>
-<div class="stk">
-<canvas id="cv" style="width:100%;height:210px;display:block;border-radius:10px;background:var(--bg)"></canvas>
-<div class="row" style="justify-content:center;margin:8px 0 0">
-<button class="btn2" id="rl">⟲ Girar</button><button class="btn2" id="rr">Girar ⟳</button>
-</div>
-</div>
+<div class="row"><label for="pname">Nombre del pack</label><input type="text" id="pname" value="Mi estructura" maxlength="40"></div>
 <p class="msg" id="stats"></p>
 <p class="msg warnc" id="warn" hidden></p>
+<p class="hint">Dentro del juego tocas un armor stand, mueves la estructura con el menú y eliges CONSTRUIR para colocar los bloques reales.</p>
 </div>
 </main>
 
@@ -408,34 +396,46 @@ code{background:var(--line);padding:1px 5px;border-radius:5px;font-size:.9em}
     ['north', 0, 0, -1], ['south', 0, 0, 1], ['east', 1, 0, 0], ['west', -1, 0, 0], ['up', 0, 1, 0], ['down', 0, -1, 0],
   ];
 
-  // Calcula qué bloques se dibujan y a qué cara se les pone color.
+  // Calcula el holograma usando las dos capas de Bedrock (bloques y agua).
+  // La segunda capa es importante para agua y bloques con contenido de agua.
   function collect(st, ignore) {
     const { sx, sy, sz, indices, names } = st;
     const ign = new Set(ignore || IGNORE_DEFAULT);
     const okPal = names.map((n) => !ign.has(n));
-    const solid = new Uint8Array(sx * sy * sz);
-    for (let i = 0; i < solid.length; i++) {
+    const length = sx * sy * sz;
+    const solid = new Uint8Array(length);
+    const liquid = new Uint8Array(length);
+    const water = st.water && st.water.length === length ? st.water : null;
+    for (let i = 0; i < length; i++) {
       const k = indices[i];
-      solid[i] = k >= 0 && okPal[k] ? 1 : 0;
+      solid[i] = k >= 0 && k < names.length && okPal[k] ? 1 : 0;
+      const wk = water ? water[i] : -1;
+      liquid[i] = wk >= 0 && wk < names.length && okPal[wk] ? 1 : 0;
     }
-    const colorOf = new Map(); // nombre -> id de color
-    const palette = []; // [{name, rgb}]
+    const colorOf = new Map();
+    const palette = [];
     const cid = new Int32Array(names.length).fill(-1);
     names.forEach((n, i) => {
       if (!okPal[i]) return;
       if (!colorOf.has(n)) { colorOf.set(n, palette.length); palette.push({ name: n, rgb: blockColor(n) }); }
       cid[i] = colorOf.get(n);
     });
-    const blocks = []; // {x,y,z,c,faces:[0..5]}
-    const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz ? 0 : solid[(x * sy + y) * sz + z]);
+    const blocks = [];
+    const at = (layer, x, y, z) => (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz ? 0 : layer[(x * sy + y) * sz + z]);
     for (let x = 0; x < sx; x++) for (let y = 0; y < sy; y++) for (let z = 0; z < sz; z++) {
       const i = (x * sy + y) * sz + z;
-      if (!solid[i]) continue;
-      const fs = [];
-      for (let f = 0; f < 6; f++) if (!at(x + FACES[f][1], y + FACES[f][2], z + FACES[f][3])) fs.push(f);
-      if (fs.length) blocks.push({ x, y, z, c: cid[indices[i]], faces: fs });
+      if (solid[i]) {
+        const k = indices[i], faces = [];
+        for (let f = 0; f < 6; f++) if (!at(solid, x + FACES[f][1], y + FACES[f][2], z + FACES[f][3])) faces.push(f);
+        if (faces.length) blocks.push({ x, y, z, c: cid[k], faces, layer: 0 });
+      }
+      if (liquid[i]) {
+        const k = water[i], faces = [];
+        for (let f = 0; f < 6; f++) if (!at(liquid, x + FACES[f][1], y + FACES[f][2], z + FACES[f][3])) faces.push(f);
+        if (faces.length) blocks.push({ x, y, z, c: cid[k], faces, layer: 1 });
+      }
     }
-    return { blocks, palette, total: solid.reduce((a, b) => a + b, 0) };
+    return { blocks, palette, total: solid.reduce((a, b) => a + b, 0) + liquid.reduce((a, b) => a + b, 0) };
   }
 
   // Código del mod: menú con botones dentro del juego.
@@ -1355,69 +1355,16 @@ function showMaterials(){
 }
 
 function opts(){
-  return{name:$('pname').value.trim()||'Holograma',opacity:+$('op').value/100,scale:+$('sc').value/100,
-    ox:0,oy:0,oz:0};
+  return{name:$('pname').value.trim()||'Estructura'};
 }
-['op','sc'].forEach(i=>$(i).addEventListener('input',()=>{$(i+'v').textContent=$(i).value+'%';}));
-const offs=()=>({x:0,y:0,z:0});
-$('rl').onclick=()=>{rot=(rot+3)%4;draw();};
-$('rr').onclick=()=>{rot=(rot+1)%4;draw();};
 
 function refresh(){
   if(!st)return;
   const col=HoloCore.collect(st);
-  lastBlocks=col.blocks;lastPalette=col.palette;
   $('stats').textContent=`Medidas: ${st.sx} × ${st.sy} × ${st.sz} bloques · ${col.total.toLocaleString('es')} bloques · ${col.palette.length} tipos`;
-  const w=$('warn');
-  if(col.blocks.length>25000){w.textContent='Es una estructura muy grande y puede ir lenta en el juego. Conviene dividirla en partes.';w.hidden=false;}else w.hidden=true;
+  $('warn').hidden=true;
   showMaterials();
-  draw();
-  HoloCore.cargarTexturas(lastPalette.map(p=>p.name)).then(draw);
 }
-
-function draw(){
-  const cv=$('cv');if(!cv||!lastBlocks)return;
-  const o=offs();
-  const dpr=window.devicePixelRatio||1,W=cv.clientWidth||320,H=cv.clientHeight||260;
-  cv.width=W*dpr;cv.height=H*dpr;
-  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
-  // Celdas del mundo: la estructura desplazada y el armor stand fijo en (0,0,0).
-  const x0=Math.min(0,o.x),y0=Math.min(0,o.y),z0=Math.min(0,o.z);
-  const dx0=Math.max(0,o.x+st.sx-1)-x0+1,sy=Math.max(1,o.y+st.sy-1)-y0+1;
-  const dz0=Math.max(0,o.z+st.sz-1)-z0+1;
-  const rotp=(x,z)=>{switch(rot){case 0:return[x,z];case 1:return[dz0-1-z,x];case 2:return[dx0-1-x,dz0-1-z];default:return[z,dx0-1-x];}};
-  const dx=(rot%2?dz0:dx0),dz=(rot%2?dx0:dz0);
-  const c30=0.866,s30=0.5;
-  const extW=(dx+dz)*c30,extH=(dx+dz)*s30+sy;
-  const S=Math.max(1,Math.min((W-20)/extW,(H-20)/extH));
-  const items=lastBlocks.map(b=>{const [rx,rz]=rotp(b.x+o.x-x0,b.z+o.z-z0);return{rx,rz,y:b.y+o.y-y0,c:b.c};});
-  items.sort((a,b)=>(a.rx+a.rz)-(b.rx+b.rz)||a.y-b.y);
-  const top=H/2-extH*S/2+4;
-  const P=(x,y,z)=>[W/2+(x-z)*c30*S,top+((x+z)*s30+(sy-y))*S];
-  const shade=(rgb,k,a)=>`rgba(${Math.round(rgb[0]*k)},${Math.round(rgb[1]*k)},${Math.round(rgb[2]*k)},${a})`;
-  const cube=(rgb,a,x,y,z)=>{
-    const poly=(col,pts)=>{g.fillStyle=col;g.beginPath();pts.forEach((q,i)=>{const t=P(...q);i?g.lineTo(t[0],t[1]):g.moveTo(t[0],t[1]);});g.fill();};
-    poly(shade(rgb,1,a),[[x,y+1,z],[x+1,y+1,z],[x+1,y+1,z+1],[x,y+1,z+1]]);
-    poly(shade(rgb,.78,a),[[x,y+1,z+1],[x+1,y+1,z+1],[x+1,y,z+1],[x,y,z+1]]);
-    poly(shade(rgb,.6,a),[[x+1,y+1,z],[x+1,y+1,z+1],[x+1,y,z+1],[x+1,y,z]]);
-  };
-  g.imageSmoothingEnabled=false;
-  const face=(img,a,b,c,dark)=>{ // esquina superior izquierda, superior derecha, inferior izquierda
-    const A=P(...a),B=P(...b),C=P(...c);
-    g.save();g.transform((B[0]-A[0])/16,(B[1]-A[1])/16,(C[0]-A[0])/16,(C[1]-A[1])/16,A[0],A[1]);
-    g.drawImage(img,0,0,16.2,16.2);
-    if(dark){g.fillStyle=`rgba(0,0,0,${dark})`;g.fillRect(0,0,16.2,16.2);}
-    g.restore();
-  };
-  for(const it of items){
-    const p=lastPalette[it.c],t=HoloCore.tex&&HoloCore.tex.get(p.name),x=it.rx,y=it.y,z=it.rz;
-    if(!t){cube(p.rgb,1,x,y,z);continue;}
-    face(t.up,[x,y+1,z],[x+1,y+1,z],[x,y+1,z+1],0);
-    face(t.south,[x,y+1,z+1],[x+1,y+1,z+1],[x,y,z+1],.2);
-    face(t.east,[x+1,y+1,z+1],[x+1,y+1,z],[x+1,y,z+1],.38);
-  }
-}
-window.addEventListener('resize',draw);
 
 function safeName(n){return(n.replace(/[^\p{L}\p{N} ._-]/gu,'').trim()||'holograma').slice(0,60);}
 
@@ -1435,7 +1382,7 @@ $('go').onclick=async()=>{
     await new Promise(r=>setTimeout(r,30));
     const o=opts();o.mat=HoloCore.materialList(st,ignored);
     const pack=await HoloCore.buildMcpack(st,o);
-    offerLink(new Blob([pack.zip],{type:'application/octet-stream'}),safeName(o.name)+'.mcaddon');
+    offerLink(new Blob([pack.zip],{type:'application/octet-stream'}),safeName(o.name)+'.mcpack');
     $('fb').click();
     msg.className='msg okc';msg.textContent='Listo. Si no se descargó, toca el enlace de abajo.';
   }catch(e){msg.className='msg err';msg.textContent='Error al generar: '+e.message;}
@@ -1477,10 +1424,48 @@ function writeStructure(st) {
   const u8 = (v) => out.push(v & 255);
   const i16 = (v) => { u8(v); u8(v >> 8); };
   const i32 = (v) => { i16(v); i16(v >> 16); };
-  const str = (s) => { const b = enc.encode(s); i16(b.length); b.forEach(u8); };
+  const i64 = (v) => { const b = new ArrayBuffer(8); new DataView(b).setBigInt64(0, BigInt(Math.trunc(Number(v) || 0)), true); new Uint8Array(b).forEach(u8); };
+  const f32 = (v) => { const b = new ArrayBuffer(4); new DataView(b).setFloat32(0, Number(v), true); new Uint8Array(b).forEach(u8); };
+  const f64 = (v) => { const b = new ArrayBuffer(8); new DataView(b).setFloat64(0, Number(v), true); new Uint8Array(b).forEach(u8); };
+  const str = (s) => { const b = enc.encode(String(s)); i16(b.length); b.forEach(u8); };
   const tag = (t, n) => { u8(t); str(n); };
   const list = (n, type, len) => { tag(9, n); u8(type); i32(len); };
   const end = () => u8(0);
+  const byteKeys = new Set(['Count', 'Slot', 'isMovable', 'Findable', 'OutputSignal', 'auto', 'powered', 'conditionMet', 'LPCondionalMode', 'LPRedstoneMode', 'ExecuteOnFirstTick']);
+  function typeOf(v, key) {
+    if (v instanceof Uint8Array) return 7;
+    if (typeof v === 'string') return 8;
+    if (typeof v === 'boolean' || byteKeys.has(key)) return 1;
+    if (typeof v === 'number') return Number.isInteger(v) ? 3 : 6;
+    if (Array.isArray(v)) return 9;
+    if (v && typeof v === 'object') return 10;
+    return 8;
+  }
+  function payload(type, value) {
+    switch (type) {
+      case 1: u8(typeof value === 'boolean' ? (value ? 1 : 0) : Number(value)); break;
+      case 2: i16(value); break;
+      case 3: i32(value); break;
+      case 4: i64(value); break;
+      case 5: f32(value); break;
+      case 6: f64(value); break;
+      case 7: i32(value.length); value.forEach(u8); break;
+      case 8: str(value); break;
+      case 9: {
+        const et = value.length ? typeOf(value[0], '') : 0;
+        u8(et); i32(value.length);
+        if (et) value.forEach((v) => payload(et, v));
+        break;
+      }
+      case 10: compound(value); break;
+      case 11: i32(value.length); value.forEach(i32); break;
+      case 12: i32(value.length); value.forEach(i64); break;
+      default: break;
+    }
+  }
+  function named(name, value) { const t = typeOf(value, name); tag(t, name); payload(t, value); }
+  function compound(value) { for (const [k, v] of Object.entries(value || {})) named(k, v); end(); }
+
   tag(10, '');
   tag(3, 'format_version'); i32(1);
   list('size', 3, 3); [st.sx, st.sy, st.sz].forEach(i32);
@@ -1490,7 +1475,7 @@ function writeStructure(st) {
     u8(3); i32(st.indices.length);
     for (let i = 0; i < st.indices.length; i++) {
       const k = layer ? layer[i] : -1;
-      i32(k < 0 || st.names[k] === 'minecraft:air' ? -1 : k); // el aire no borra nada
+      i32(k < 0 || st.names[k] === 'minecraft:air' ? -1 : k);
     }
   }
   list('entities', 0, 0);
@@ -1501,16 +1486,23 @@ function writeStructure(st) {
     tag(10, 'states');
     for (const [k, v] of Object.entries(st.states[i] || {})) {
       if (typeof v === 'string') { tag(8, k); str(v); }
-      else if (k.endsWith('_bit')) { tag(1, k); u8(v); }
+      else if (typeof v === 'boolean' || k.endsWith('_bit')) { tag(1, k); u8(v ? 1 : 0); }
       else { tag(3, k); i32(v); }
     }
     end();
     tag(3, 'version'); i32(18168833);
     end();
   });
-  tag(10, 'block_position_data'); end();
-  end(); end(); // default, palette
-  end(); // structure
+  tag(10, 'block_position_data');
+  for (const [index, be] of (st.entities || new Map()).entries()) {
+    if (!be || typeof be !== 'object') continue;
+    tag(10, String(index));
+    tag(10, 'block_entity_data'); compound(be);
+    end();
+  }
+  end();
+  end(); end();
+  end();
   list('structure_world_origin', 3, 3); [0, 0, 0].forEach(i32);
   end();
   return new Uint8Array(out);
@@ -1560,7 +1552,7 @@ async function menu(p) {
   const n = PASOS[v.paso];
   const res = await new ActionFormData()
     .title('Mover estructura')
-    .body('Esquina: ' + v.x + ', ' + v.y + ', ' + v.z + '. Tamaño: ' + SX + ' x ' + SY + ' x ' + SZ)
+    .body('Esquina de inicio: ' + v.x + ', ' + v.y + ', ' + v.z + '. Tamaño: ' + SX + ' x ' + SY + ' x ' + SZ + '. Ajusta la posición y elige CONSTRUIR para colocar los bloques reales.')
     .button('Adelante').button('Atrás').button('Izquierda').button('Derecha')
     .button('Subir').button('Bajar').button('Paso: ' + n)
     .button('CONSTRUIR').button('Quitar holograma y soporte')
@@ -1571,8 +1563,8 @@ async function menu(p) {
     try {
       world.structureManager.place('holo:build', v.dim, { x: v.x, y: v.y, z: v.z });
       quitar(p.id, v);
-      p.sendMessage('Estructura construida.');
-    } catch (e) { p.sendMessage('No se pudo construir. Acércate a la zona. ' + e); }
+      p.sendMessage('§a¡Construcción colocada correctamente!');
+    } catch (e) { p.sendMessage('§cNo se pudo construir. Comprueba que el paquete de comportamiento esté activo, que la zona esté cargada y que tengas espacio. ' + e); system.runTimeout(() => menu(p), 4); }
     return;
   }
   if (s === 8) { quitar(p.id, v); return; }
@@ -1591,7 +1583,7 @@ world.beforeEvents.playerInteractWithEntity.subscribe((ev) => {
   ev.cancel = true;
   system.run(() => {
     let v = vistas.get(p.id);
-    if (!v || v.dim.id !== stand.dimension.id) { v = nueva(stand); vistas.set(p.id, v); dibujar(v); }
+    if (!v || v.dim.id !== stand.dimension.id || v.stand.id !== stand.id) { v = nueva(stand); vistas.set(p.id, v); dibujar(v); }
     menu(p);
   });
 });
@@ -1613,31 +1605,15 @@ system.runInterval(() => { for (const v of vistas.values()) dibujar(v); }, 20);
 const id = () => crypto.randomUUID();
 
 C.buildMcpack = (st, o) => {
-  // Resource pack: el holograma de la estructura sobre el armor stand.
-  const rp = C.buildPack(st, o).files.filter((f) => f.name.startsWith('holograma_RP/') && !f.name.includes('textures/holo/'));
-  const leer = (n) => JSON.parse(new TextDecoder().decode(rp.find((f) => f.name.endsWith(n)).data));
-  const guardar = (n, x) => { rp.find((f) => f.name.endsWith(n)).data = enc.encode(JSON.stringify(x)); };
-  const rm = leer('manifest.json');
-  rm.metadata = { product_type: 'addon' };
-  rm.header.uuid = id(); rm.header.version = [1, 0, 0];
-  rm.modules[0].uuid = id(); rm.modules[0].version = [1, 0, 0];
-  guardar('manifest.json', rm);
-  const ent = leer('armor_stand.entity.json'), d = ent['minecraft:client_entity'].description;
-  d.animations.holo_lock = 'animation.holo_lock';
-  d.scripts.animate.push('holo_lock');
-  guardar('armor_stand.entity.json', ent);
-  // El holograma no gira con el soporte: siempre queda como la estructura.
-  rp.push({ name: 'holograma_RP/animations/holo_lock.animation.json', data: enc.encode(JSON.stringify({ format_version: '1.8.0',
-    animations: { 'animation.holo_lock': { loop: true, bones: { holo: { rotation: [0, '-180 - q.body_y_rotation', 0] } } } } })) });
+  // Un solo paquete de comportamiento: la estructura real y el menú para colocarla. Sin holograma.
   const manifest = {
     format_version: 2,
     metadata: { product_type: 'addon' },
-    header: { name: o.name, description: 'Toca un armor stand para mover y construir.', uuid: id(), version: [1, 0, 0], min_engine_version: [1, 21, 90] },
+    header: { name: o.name, description: 'Toca un armor stand para mover y construir la estructura.', uuid: id(), version: [1, 0, 0], min_engine_version: [1, 21, 90] },
     modules: [{ type: 'script', language: 'javascript', entry: 'scripts/main.js', uuid: id(), version: [1, 0, 0] }],
     dependencies: [
       { module_name: '@minecraft/server', version: '2.0.0' },
       { module_name: '@minecraft/server-ui', version: '2.0.0' },
-      { uuid: rm.header.uuid, version: rm.header.version },
     ],
   };
   const files = [
@@ -1651,8 +1627,7 @@ C.buildMcpack = (st, o) => {
     px.set([e ? 190 : 40 + y, e ? 120 : 30, e ? 230 : 120 + x, 255], (y * 64 + x) * 4);
   }
   files.push({ name: 'pack_icon.png', data: C.makePNG(64, 64, px) });
-  const todo = [...rp, ...files.map((f) => ({ name: 'holograma_BP/' + f.name, data: f.data }))];
-  return { files: todo, zip: C.makeZip(todo) };
+  return { files, zip: C.makeZip(files) };
 };
 C.writeStructure = writeStructure;
 
@@ -1660,152 +1635,222 @@ C.writeStructure = writeStructure;
 if (typeof document === 'undefined') return;
 const q = (s) => document.querySelector(s);
 document.title = q('h1').textContent = 'Constructor Bedrock';
-q('.sub').textContent = 'Sube tu construcción y te doy un pack que la construye en tu mundo.';
-q('main ol').innerHTML = ['Exporta tu mundo (.mcworld) y súbelo aquí.', 'Elige la construcción y descarga el pack.',
-  'Activa los dos paquetes: comportamiento y recursos.', 'Pon un armor stand en la esquina donde la quieres y tócalo.',
-  'Mueve el holograma con el menú y toca CONSTRUIR.'].map((t) => `<li>${t}</li>`).join('');
-q('#go').textContent = 'Generar y descargar .mcaddon';
-q('#m3 .card .hint').textContent = 'Dentro del juego mueves la estructura antes de construirla.';
+q('.sub').textContent = 'Genera un pack con un menú para mover y construir tu estructura con bloques reales en tu mundo.';
+q('main ol').innerHTML = ['Exporta tu mundo (.mcworld) y súbelo aquí.', 'Elige la construcción y descarga el pack (.mcpack).',
+  'Activa el pack en "Paquetes de comportamiento" del mundo.', 'Pon un armor stand en la esquina inicial de la construcción y tócalo para abrir el menú.',
+  'Ajusta la posición con las flechas (una caja de partículas marca la zona) y elige CONSTRUIR.'].map((t) => `<li>${t}</li>`).join('');
+q('#go').textContent = 'Generar y descargar .mcpack';
 q('.lim').innerHTML = ['Haz una copia del mundo antes: no hay botón de deshacer.',
   'El pack desactiva los logros del mundo.',
-  'Por coordenadas no se copian el contenido de cofres ni el texto de carteles. Con Structure Block sí.',
-  'En estructuras grandes, quédate cerca al construir.'].map((t) => `<li>${t}</li>`).join('');
+  'No hay holograma: una caja de partículas marca dónde quedará la estructura al construir.',
+  'Las estructuras guardadas como .mcstructure conservan sus datos originales; las zonas extraídas del mundo se reconstruyen con sus bloques y estados disponibles.',
+  'Quédate cerca de la zona y asegúrate de que esté cargada al construir estructuras grandes.',
+  'Está sin probar dentro del juego.'].map((t) => `<li>${t}</li>`).join('');
 })();
 </script>
+
+<style>
+#assetLibrary{max-width:640px;margin:0 auto;padding:0 14px 40px}
+.asset-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.asset-tools input,.asset-tools select{min-width:0;width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+.asset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.asset-card{min-width:0;border:1px solid var(--line);border-radius:9px;padding:7px;background:var(--bg);overflow:hidden}
+.asset-card img{width:100%;height:88px;object-fit:contain;image-rendering:pixelated;background:repeating-conic-gradient(#aaa 0 25%,transparent 0 50%) 50%/12px 12px}
+.asset-card small{display:block;font-size:11px;overflow-wrap:anywhere;color:var(--mut);margin-top:5px}
+@media(max-width:420px){.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section id="assetLibrary">
+ <div class="card">
+  <h2>Biblioteca completa de recursos Bedrock</h2>
+  <p class="hint">Explora las texturas oficiales de bloques, objetos, entidades, armaduras, partículas, interfaz y entorno. Se descargan bajo demanda para no saturar tu teléfono.</p>
+  <button class="btn" id="assetLoad">Cargar catálogo de recursos</button>
+  <p class="msg" id="assetStatus" aria-live="polite"></p>
+  <div class="asset-tools">
+   <input id="assetSearch" type="search" placeholder="Buscar: zombie, sword, armor..." aria-label="Buscar recurso" disabled>
+   <select id="assetCategory" aria-label="Categoría" disabled><option value="all">Todas las categorías</option></select>
+  </div>
+  <p class="hint" id="assetCount"></p>
+  <div class="asset-grid" id="assetGrid"></div>
+  <button class="btn2" id="assetMore" style="width:100%;margin-top:12px" hidden>Mostrar más</button>
+  <p class="hint">Nota: el catálogo se obtiene de Mojang/bedrock-samples. Los paquetes personalizados de terceros requieren importar sus propios archivos. Esta biblioteca muestra texturas; los modelos 3D y animaciones necesitan un visor Bedrock aparte y no se convierten automáticamente en hologramas.</p>
+ </div>
+</section>
 <script>
-// Texturas reales: se bajan de las muestras oficiales de Mojang.
-(function () {
-'use strict';
-const C = globalThis.HoloCore;
-const BASE = 'https://raw.githubusercontent.com/Mojang/bedrock-samples/main/resource_pack/';
-const CARAS = ['up', 'down', 'north', 'south', 'east', 'west'];
-C.tex = new Map();
-let datos = null;
-const imagenes = new Map();
-
-async function json(ruta) {
-  const r = await fetch(BASE + ruta);
-  if (!r.ok) throw new Error('sin ' + ruta);
-  return JSON.parse((await r.text()).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''));
-}
-function lienzo(n) { const c = document.createElement('canvas'); c.width = c.height = n; return c; }
-
-// Varias texturas de Minecraft (hojas, pasto) vienen en formato TGA.
-function tga(u) {
-  const w = u[12] | (u[13] << 8), h = u[14] | (u[15] << 8), bytes = u[16] / 8, rle = u[2] === 10;
-  if ((u[2] !== 2 && !rle) || bytes < 3) throw new Error('TGA');
-  const px = new Uint8ClampedArray(w * h * 4);
-  let p = 18 + u[0], i = 0;
-  const poner = () => {
-    const y = u[17] & 32 ? Math.floor(i / w) : h - 1 - Math.floor(i / w), k = (y * w + (i % w)) * 4;
-    px[k] = u[p + 2]; px[k + 1] = u[p + 1]; px[k + 2] = u[p]; px[k + 3] = bytes === 4 ? u[p + 3] : 255; i++;
-  };
-  while (i < w * h) {
-    if (!rle) { poner(); p += bytes; continue; }
-    const c = u[p++], n = (c & 127) + 1;
-    for (let j = 0; j < n; j++) { poner(); if (!(c & 128)) p += bytes; }
-    if (c & 128) p += bytes;
+// Catálogo bajo demanda de los recursos gráficos oficiales de Bedrock.
+(() => {
+ 'use strict';
+ const GH='https://api.github.com/repos/Mojang/bedrock-samples/git/trees/';
+ const RAW='https://raw.githubusercontent.com/Mojang/bedrock-samples/main/';
+ const $=id=>document.getElementById(id);
+ const load=$('assetLoad'), status=$('assetStatus'), search=$('assetSearch'), category=$('assetCategory'), grid=$('assetGrid'), more=$('assetMore'), count=$('assetCount');
+ let assets=[], filtered=[], shown=0, busy=false;
+ const PAGE=60, thumbCache=new Map();
+ function group(path){
+  const p=path.toLowerCase();
+  if(/textures\/(items?|item_texture)/.test(p)) return 'Objetos';
+  if(/textures\/(entity|models\/entity)/.test(p)) return 'Entidades';
+  if(/textures\/(models\/armor|models\/wearables|armor|attachables)/.test(p)) return 'Armaduras y accesorios';
+  if(/textures\/(particle|particles)/.test(p)) return 'Partículas';
+  if(/textures\/(ui|gui|interface)/.test(p)) return 'Interfaz';
+  if(/textures\/(environment|map|painting|colormap)/.test(p)) return 'Entorno';
+  if(/textures\/(blocks?|terrain)/.test(p)) return 'Bloques';
+  return 'Otros';
+ }
+ function update(){
+  const q=search.value.trim().toLowerCase(), c=category.value;
+  filtered=assets.filter(a=>(c==='all'||a.category===c)&&(!q||a.path.toLowerCase().includes(q)));
+  shown=0; grid.replaceChildren(); render();
+ }
+ async function thumbnail(path){
+  if(thumbCache.has(path)) return thumbCache.get(path);
+  const task=(async()=>{
+   const r=await fetch(RAW+path); if(!r.ok) throw new Error('No se pudo descargar '+path);
+   if(path.toLowerCase().endsWith('.png')) return RAW+path;
+   const u=new Uint8Array(await r.arrayBuffer());
+   const w=u[12]|(u[13]<<8), h=u[14]|(u[15]<<8), bpp=u[16]>>3, rle=u[2]===10;
+   if(!w||!h||(u[2]!==2&&!rle)||bpp<3) throw new Error('TGA no compatible');
+   const px=new Uint8ClampedArray(w*h*4); let p=18+u[0],i=0;
+   const put=()=>{const row=(u[17]&32)?Math.floor(i/w):h-1-Math.floor(i/w),k=(row*w+i%w)*4;px[k]=u[p+2];px[k+1]=u[p+1];px[k+2]=u[p];px[k+3]=bpp===4?u[p+3]:255;i++;};
+   while(i<w*h){if(!rle){put();p+=bpp;continue;}const c=u[p++],n=(c&127)+1;for(let j=0;j<n&&i<w*h;j++){put();if(!(c&128))p+=bpp;}if(c&128)p+=bpp;}
+   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;canvas.getContext('2d').putImageData(new ImageData(px,w,h),0,0);return canvas.toDataURL('image/png');
+  })(); thumbCache.set(path,task); return task;
+ }
+ function render(){
+  const part=filtered.slice(shown,shown+PAGE);
+  for(const a of part){
+   const card=document.createElement('div'); card.className='asset-card';
+   const img=document.createElement('img'); img.loading='lazy'; img.alt=a.path.split('/').pop();
+   thumbnail(a.path).then(src=>{if(card.isConnected)img.src=src;}).catch(()=>card.remove());
+   const label=document.createElement('small'); label.textContent=a.path.replace(/^resource_pack\//,'');
+   card.append(img,label); grid.append(card);
   }
-  const out = document.createElement('canvas'); out.width = w; out.height = h;
-  out.getContext('2d').putImageData(new ImageData(px, w, h), 0, 0);
-  return out;
-}
-
-function imagen(ruta) {
-  if (!imagenes.has(ruta)) imagenes.set(ruta, (async () => {
-    let r = await fetch(BASE + ruta + '.png');
-    if (r.ok) return createImageBitmap(await r.blob());
-    r = await fetch(BASE + ruta + '.tga');
-    return r.ok ? tga(new Uint8Array(await r.arrayBuffer())) : null;
-  })().catch(() => null));
-  return imagenes.get(ruta);
-}
-
-function tenir(c, color, lateral) {
-  const g = c.getContext('2d'), d = g.getImageData(0, 0, 16, 16), p = d.data;
-  for (let i = 0; i < p.length; i += 4) {
-    if (!lateral || p[i + 3]) for (let k = 0; k < 3; k++) p[i + k] = p[i + k] * color[k] / 255;
-    if (lateral) p[i + 3] = 255; // en el costado del pasto, el alfa marca qué se tiñe
-  }
-  g.putImageData(d, 0, 0);
-}
-
-async function bloque(nombre) {
-  const n = nombre.replace('minecraft:', '');
-  const def = datos.bloques[n] || (n === 'grass_block' && datos.bloques.grass);
-  if (!def || !def.textures) return null;
-  const t = def.textures, out = {};
-  for (const cara of CARAS) {
-    const vertical = cara === 'up' || cara === 'down';
-    const clave = typeof t === 'string' ? t : t[cara] || (vertical ? t.side : t.side || t.north) || t.up;
-    let e = datos.terreno[clave] && datos.terreno[clave].textures;
-    if (Array.isArray(e)) e = e[0];
-    if (e && typeof e === 'object') e = e.path;
-    const img = e && await imagen(e);
-    if (!img) return null;
-    const c = lienzo(16), g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.drawImage(img, 0, 0, img.width, img.width, 0, 0, 16, 16);
-    if (/water/.test(n)) tenir(c, [63, 118, 228]);
-    else if (n === 'grass_block') { if (cara === 'up') tenir(c, [121, 192, 90]); else if (cara !== 'down') tenir(c, [121, 192, 90], true); }
-    else if ((/leaves/.test(n) && !/cherry|azalea|pale/.test(n)) || /^(vine|short_grass|tall_grass|fern|large_fern)$/.test(n)) tenir(c, [100, 170, 60]);
-    c.clave = e + (/leaves|grass|water|vine|fern/.test(n) ? n + cara : '');
-    out[cara] = c;
-  }
-  return out;
-}
-
-C.cargarTexturas = async (nombres) => {
-  try {
-    if (!datos) {
-      const [b, t] = await Promise.all([json('blocks.json'), json('textures/terrain_texture.json')]);
-      datos = { bloques: b, terreno: t.texture_data };
+  shown+=part.length; count.textContent=`${filtered.length.toLocaleString('es-MX')} recursos encontrados · ${shown} mostrados`;
+  more.hidden=shown>=filtered.length;
+ }
+ async function start(){
+  if(busy||assets.length)return; busy=true; load.disabled=true; status.textContent='Consultando el catálogo oficial de Mojang…';
+  try{
+   const gh=async(sha,rec)=>{
+    const r=await fetch(GH+sha+(rec?'?recursive=1':''),{headers:{'Accept':'application/vnd.github+json'}});
+    if(!r.ok) throw new Error(`GitHub respondió ${r.status}.`);
+    const d=await r.json();
+    if(!Array.isArray(d.tree)) throw new Error('El catálogo no tiene el formato esperado.');
+    return d;
+   };
+   // Lista una carpeta completa; si GitHub corta la lista, baja carpeta por carpeta.
+   const listDir=async(sha,prefix,out)=>{
+    const d=await gh(sha,true);
+    if(!d.truncated){for(const x of d.tree)if(x.type==='blob')out.push({path:prefix+x.path});return;}
+    const top=await gh(sha,false);
+    for(const x of top.tree){
+     if(x.type==='blob')out.push({path:prefix+x.path});
+     else await listDir(x.sha,prefix+x.path+'/',out);
     }
-    for (const n of nombres) if (!C.tex.get(n)) C.tex.set(n, await bloque(n).catch(() => null));
-  } catch (e) { /* sin internet: se usan colores */ }
-};
-
-// Cambia los colores del holograma por las texturas.
-const base = C.buildMcpack;
-C.buildMcpack = async (st, o) => {
-  const col = C.collect(st);
-  await C.cargarTexturas(col.palette.map((p) => p.name));
-  const pack = base(st, o);
-  const fGeo = pack.files.find((f) => f.name.endsWith('holo_lite.geo.json'));
-  const fPal = pack.files.find((f) => f.name.endsWith('palette.png'));
-  const lista = [], indice = new Map();
-  const meter = (clave, img) => {
-    if (!indice.has(clave)) { indice.set(clave, lista.length); lista.push(img); }
-    return indice.get(clave);
-  };
-  const porTipo = col.palette.map((p) => {
-    const t = C.tex.get(p.name), r = {};
-    for (const cara of CARAS) r[cara] = t ? meter(t[cara].clave, t[cara]) : meter('color ' + p.name, p.rgb);
-    return r;
-  });
-  let lado = 1;
-  while (lado * lado < lista.length) lado *= 2;
-  const atlas = lienzo(lado * 16), g = atlas.getContext('2d');
-  g.globalAlpha = o.opacity;
-  lista.forEach((img, i) => {
-    const x = (i % lado) * 16, y = Math.floor(i / lado) * 16;
-    if (Array.isArray(img)) { g.fillStyle = `rgb(${img.join(',')})`; g.fillRect(x, y, 16, 16); } else g.drawImage(img, x, y);
-  });
-  const geo = JSON.parse(new TextDecoder().decode(fGeo.data));
-  const m = geo['minecraft:geometry'][0];
-  m.description.texture_width = m.description.texture_height = lado * 16;
-  m.bones[0].cubes.forEach((cubo, i) => {
-    for (const cara in cubo.uv) {
-      const k = porTipo[col.blocks[i].c][cara];
-      cubo.uv[cara] = { uv: [(k % lado) * 16, Math.floor(k / lado) * 16], uv_size: [16, 16] };
-    }
-  });
-  fGeo.data = new TextEncoder().encode(JSON.stringify(geo));
-  const blob = await new Promise((ok) => atlas.toBlob(ok, 'image/png'));
-  fPal.data = new Uint8Array(await blob.arrayBuffer());
-  return { files: pack.files, zip: C.makeZip(pack.files) };
-};
+   };
+   const root=await gh('main',false);
+   const rp=root.tree.find(x=>x.path==='resource_pack');
+   if(!rp) throw new Error('No encontré la carpeta resource_pack.');
+   const rpTree=await gh(rp.sha,false);
+   const tx=rpTree.tree.find(x=>x.path==='textures');
+   if(!tx) throw new Error('No encontré la carpeta textures.');
+   const files=[];
+   await listDir(tx.sha,'resource_pack/textures/',files);
+   assets=files.filter(x=>/\.(png|tga)$/i.test(x.path)).map(x=>({path:x.path,category:group(x.path)}));
+   if(!assets.length) throw new Error('No se encontraron texturas en el repositorio.');
+   assets.sort((a,b)=>a.path.localeCompare(b.path));
+   const cats=[...new Set(assets.map(a=>a.category))].sort();
+   for(const c of cats){const o=document.createElement('option');o.value=c;o.textContent=c;category.append(o);}
+   search.disabled=category.disabled=false; load.textContent='Actualizar catálogo';
+   status.textContent=`Catálogo listo: ${assets.length.toLocaleString('es-MX')} archivos de textura.`;
+   update();
+  }catch(e){status.textContent='No se pudo cargar el catálogo. Comprueba tu conexión e inténtalo de nuevo. '+e.message; load.disabled=false;}
+  finally{busy=false;}
+ }
+ load.addEventListener('click',()=>{if(!assets.length)start();else{status.textContent='El catálogo ya está cargado.';}});
+ search.addEventListener('input',update); category.addEventListener('change',update); more.addEventListener('click',render);
 })();
 </script>
+
+
+<style>
+#modelConverter{max-width:640px;margin:0 auto;padding:0 14px 36px}
+#modelConverter .convrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+#modelConverter input[type=file]{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+#modelConverter .convout{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;color:var(--mut)}
+</style>
+<section id="modelConverter">
+ <div class="card">
+  <h2>Convertidor de modelos 3D Bedrock</h2>
+  <p class="hint">Importa un archivo de geometría <code>.geo.json</code> de Bedrock. Detecta y exporta todas las geometrías del archivo en un ZIP con modelos <code>.obj</code>, materiales <code>.mtl</code> y la textura adjunta.</p>
+  <label class="lbl" for="geoFile">1. Archivo de geometría Bedrock (.geo.json)</label>
+  <input id="geoFile" type="file" accept=".json,.geo.json,application/json">
+  <label class="lbl" for="geoTexture">2. Textura del modelo (PNG, opcional)</label>
+  <input id="geoTexture" type="file" accept="image/png,.png,image/jpeg,.jpg,.jpeg">
+  <p class="hint">Si adjuntas la textura, se incluirá junto al OBJ y MTL. Para conservar UV exactas, la geometría debe tener UV por cara.</p>
+  <p class="msg" id="geoStatus" aria-live="polite">Aún no has seleccionado un modelo.</p>
+  <button class="btn" id="geoConvert" disabled>Convertir y exportar modelo 3D</button>
+  <p class="hint">Exporta todas las geometrías estáticas del JSON, con cubos, huesos aplanados, jerarquía aplicada, pivotes, rotaciones, inflado y UV por cara cuando estén definidos. Limitación: OBJ no conserva esqueletos editables, animaciones, controladores, partículas, render controllers ni lógica de entidades. Para convertirlos fielmente se requiere un exportador glTF/GLB con rigging y animaciones; no existe una conversión universal de cada recurso Bedrock a un holograma de bloques.</p>
+ </div>
+</section>
+<script>
+(()=>{
+ const file=document.getElementById('geoFile'), textureFile=document.getElementById('geoTexture'), btn=document.getElementById('geoConvert'), status=document.getElementById('geoStatus');
+ let source=null, filename='bedrock_model';
+ const rad=n=>n*Math.PI/180;
+ function rotate(v,r){let [x,y,z]=v;const [a,b,c]=r.map(rad);let cy=Math.cos(a),sy=Math.sin(a);[y,z]=[y*cy-z*sy,y*sy+z*cy];let cx=Math.cos(b),sx=Math.sin(b);[x,z]=[x*cx+z*sx,-x*sx+z*cx];let cz=Math.cos(c),sz=Math.sin(c);[x,y]=[x*cz-y*sz,x*sz+y*cz];return[x,y,z];}
+ const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]);
+ function parse(data, texSize, geoIndex=0){
+  const geos=data['minecraft:geometry']||data.geometry||data.geometries;
+  if(!Array.isArray(geos)||!geos.length)throw Error('No encontré minecraft:geometry.');
+  const geo=geos[geoIndex];if(!geo)throw Error('No existe esa geometría.');const bones=geo.bones||[];if(!bones.length)throw Error('La geometría no contiene huesos.');
+  const byName=new Map(bones.map(b=>[b.name,b]));
+  function worldPoint(point,bone,stack=new Set()){
+   if(stack.has(bone.name))return point;stack.add(bone.name);
+   const pivot=bone.pivot||[0,0,0],rot=bone.rotation||[0,0,0];let p=add(pivot,rotate(sub(point,pivot),rot));
+   if(bone.parent&&byName.has(bone.parent))p=worldPoint(p,byName.get(bone.parent),stack);
+   stack.delete(bone.name);return p;
+  }
+  const vertices=[],uvs=[],faces=[],groups=[];let vcount=0,uvcount=0,cubeCount=0;
+  // Cara: norte, sur, este, oeste, arriba, abajo; índices coinciden con los 8 vértices del cubo.
+  const faceDefs=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[3,7,6,2],[0,4,7,3],[1,2,6,5]];
+  const faceNames=['north','south','west','east','up','down'];
+  function faceUV(cube,faceName,faceIndex){
+   const uv=cube.uv;if(!uv)return null;
+   if(!Array.isArray(uv)&&typeof uv==='object'){
+    const f=uv[faceName];if(!f||!Array.isArray(f.uv))return null;
+    const size=f.uv_size||[0,0],[u,v]=f.uv,[w,h]=size;
+    return [[u/texSize[0],1-v/texSize[1]],[ (u+w)/texSize[0],1-v/texSize[1]],[(u+w)/texSize[0],1-(v+h)/texSize[1]],[u/texSize[0],1-(v+h)/texSize[1]]];
+   }
+   if(Array.isArray(uv)&&uv.length>=2){
+    // Despliegue cúbico Bedrock legacy (box UV), aproximado a partir del tamaño del cubo.
+    const [u,v]=uv, sx=cube.size[0],sy=cube.size[1],sz=cube.size[2];
+    const rects=[[u+sz,v+sz,sx,sy],[u+sz+sx+sz,v+sz,sx,sy],[u,v+sz,sz,sy],[u+sz+sx,v+sz,sz,sy],[u+sz,v,sx,sz],[u+sz+sx,v,sx,sz]];
+    const [x,y,w,h]=rects[faceIndex];
+    return [[x/texSize[0],1-y/texSize[1]],[(x+w)/texSize[0],1-y/texSize[1]],[(x+w)/texSize[0],1-(y+h)/texSize[1]],[x/texSize[0],1-(y+h)/texSize[1]]];
+   }
+   return null;
+  }
+  for(const bone of bones){for(const cube of (bone.cubes||[])){
+   const o=cube.origin,size=cube.size;if(!Array.isArray(o)||!Array.isArray(size)||size.length!==3)continue;
+   const cp=cube.pivot||bone.pivot||[0,0,0],cr=cube.rotation||[0,0,0];
+   const corners=[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]].map(q=>{let p=[o[0]+q[0]*size[0],o[1]+q[1]*size[1],o[2]+q[2]*size[2]];p=add(cp,rotate(sub(p,cp),cr));return worldPoint(p,bone);});
+   const inflate=Number(cube.inflate||0);if(inflate){const center=corners.reduce((a,v)=>add(a,v.map(x=>x/8)),[0,0,0]);corners.forEach(v=>{const d=sub(v,center),len=Math.hypot(...d);if(len)v.forEach((_,i)=>v[i]+=d[i]/len*inflate);});}
+   corners.forEach(v=>vertices.push(v));
+   faceDefs.forEach((f,fi)=>{const faceUVs=faceUV(cube,faceNames[fi],fi);const vi=f.map(i=>i+vcount+1);if(faceUVs){const ti=faceUVs.map(uv=>{uvs.push(uv);return ++uvcount;});faces.push({v:vi,vt:ti,mat:bone.name});}else faces.push({v:vi,vt:null,mat:bone.name});});
+   groups.push(bone.name);vcount+=8;cubeCount++;
+  }}
+  if(!faces.length)throw Error('No hay cubos exportables.');
+  const safe=n=>(n||'material').replace(/[^\w.-]/g,'_');
+  let obj='# Modelo estatico convertido desde geometria Minecraft Bedrock\nmtllib '+filename+'.mtl\no '+filename+'\n';
+  vertices.forEach(v=>obj+=`v ${v[0]} ${v[1]} ${v[2]}\n`);uvs.forEach(v=>obj+=`vt ${v[0]} ${v[1]}\n`);
+  let last='';for(const f of faces){const m=safe(f.mat);if(m!==last){obj+='g '+m+'\nusemtl '+m+'\n';last=m;}obj+='f '+f.v.map((v,i)=>f.vt?`${v}/${f.vt[i]}`:String(v)).join(' ')+'\n';}
+  const mats=[...new Set(groups.map(safe))];let mtl=mats.map(n=>`newmtl ${n}\nKd 1 1 1\nKa 0 0 0\nKs 0 0 0\nd 1\n${textureFile.files[0]?'map_Kd '+filename+'_texture.'+((textureFile.files[0].name.split('.').pop()||'png').toLowerCase())+'\n':''}`).join('\n');
+  return{obj,mtl,cubes:cubeCount,bones:bones.length,geometry:geo.description?.identifier||('geometria_'+(geoIndex+1)),uvFaces:faces.filter(f=>f.vt).length};
+ }
+ file.addEventListener('change',async()=>{source=null;btn.disabled=true;const f=file.files?.[0];if(!f)return;filename=(f.name.replace(/\.geo\.json$|\.json$/i,'').replace(/[^\w.-]/g,'_')||'bedrock_model');status.textContent='Leyendo geometría…';try{source=JSON.parse(await f.text());const gs=source['minecraft:geometry']||source.geometry||source.geometries;if(!Array.isArray(gs)||!gs.length)throw Error('No encontré minecraft:geometry.');gs.forEach((_,i)=>parse(source,[64,64],i));status.textContent='Modelo listo: '+f.name+' · '+gs.length+' geometría(s) válidas. Se exportarán todas en un ZIP.';btn.disabled=false;}catch(e){status.textContent='Error: '+e.message;}});
+ btn.addEventListener('click',async()=>{try{const tex=textureFile.files?.[0];let size=[64,64];if(tex){const bmp=await createImageBitmap(tex);size=[bmp.width,bmp.height];bmp.close();}const geos=source['minecraft:geometry']||source.geometry||source.geometries;const files=[];let totalCubes=0,totalBones=0,totalUV=0;const enc=new TextEncoder();for(let i=0;i<geos.length;i++){const out=parse(source,size,i);const stem=filename+'_geo_'+String(i+1).padStart(2,'0');files.push({name:stem+'.obj',data:enc.encode(out.obj.replaceAll(filename+'.mtl',stem+'.mtl'))},{name:stem+'.mtl',data:enc.encode(out.mtl)});totalCubes+=out.cubes;totalBones+=out.bones;totalUV+=out.uvFaces;}if(tex)files.push({name:filename+'_texture.'+((tex.name.split('.').pop()||'png').toLowerCase()),data:new Uint8Array(await tex.arrayBuffer())});const zip=C.makeZip(files);function save(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}save(filename+'_modelos_3D.zip',new Blob([zip],{type:'application/zip'}));status.textContent=`Conversión terminada: ${geos.length} geometría(s), ${totalCubes} cubos, ${totalBones} huesos y ${totalUV} caras con UV. Se descargó un ZIP con un OBJ y MTL por geometría${tex?' y la textura adjunta':''}.`; }catch(e){status.textContent='No se pudo convertir: '+e.message;}});
+})();
+</script>
+
 </body>
 </html>
